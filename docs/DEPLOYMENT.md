@@ -6,6 +6,10 @@ Vercel serves public assets from `dist/`, runs the application API through `api/
 
 **Groups:** apply `014_groups.sql` before deploying group membership controls. Complete the disposable-database permission checks in [GROUPS.md](GROUPS.md). This stage adds creation, discovery, requests, and role management on Profile; group drawing feeds and admin oversight remain next-stage work. Existing Clerk configuration is reused.
 
+**Timed game:** apply `015_timed_game.sql` before deploying the second daily game. See [timed mode behavior, scope boundaries, and release checks](TIMED-MODE.md). Existing untimed records are unchanged.
+
+**Mode navigation:** `/draw` selects timed, untimed (`/untimed`) or free draw. Home features timed play; `/gallery` introduces both galleries with independent previews, and `/untimed-gallery` holds the original archive. This page/routing update needs no additional migration. Restart the local server after updating server templates/routes, and run the complete browser suite since the original home tests now exercise `/untimed`.
+
 **Announcements:** apply migrations through `013_announcement_links.sql` before deploying the announcement editor, homepage descriptions, and readable links. See [announcement publishing and verification](ANNOUNCEMENTS.md). Scheduling is handled by database-time visibility on page loads; no cron configuration is needed.
 
 **Private account photos:** apply `010_private_avatars.sql` with `npm run db:migrate` against the deployment database before deploying the avatar update. It reuses the existing private bucket and credentials. No new environment variables or packages are needed.

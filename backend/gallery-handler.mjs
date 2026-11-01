@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { handleTimed } from './timed-game.mjs';
 import { handleAvatar } from './avatar.mjs';
 import { guestVisitor } from './guest-identity.mjs';
 import { PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
@@ -74,6 +75,9 @@ return async function handleApi(req, res, pathname) {
       await limit(owner);
     }
     const url = new URL(req.url, origin);
+    if (pathname.startsWith('/api/timed/')) {
+      await handleTimed(req,res,pathname,{sql,storage,bucket,owner,json,fail,body,imageBytes,sendImage}); return;
+    }
     if (pathname === '/api/profile/avatar') {
       await handleAvatar(req,res,{sql,storage,bucket,owner}); return;
     }
@@ -153,15 +157,15 @@ return async function handleApi(req, res, pathname) {
         SELECT p.day,p.title,count(d.id)::int AS count
         FROM sketchlet_prompts p JOIN sketchlet_public_drawings d ON d.prompt_day=p.day
         GROUP BY p.day,p.title ORDER BY p.day DESC LIMIT 90
-      ) SELECT p.day::text AS date,p.title AS prompt,p.count,cover.id AS cover_id
+      ) SELECT p.day::text AS date,p.title AS prompt,p.count,cover.id AS cover_id,profile.display_name AS cover_name
         FROM prompt_groups p CROSS JOIN LATERAL (
-          SELECT d.id FROM sketchlet_public_drawings d
+          SELECT d.id,d.owner_hash FROM sketchlet_public_drawings d
           LEFT JOIN sketchlet_votes v ON v.drawing_id=d.id
-          WHERE d.prompt_day=p.day GROUP BY d.id,d.created_at
+          WHERE d.prompt_day=p.day GROUP BY d.id,d.owner_hash,d.created_at
           ORDER BY avg(v.stars) DESC NULLS LAST,count(v.stars) DESC,d.created_at DESC,d.id DESC
           LIMIT 1
-        ) cover ORDER BY p.day DESC`;
-      json(res, 200, rows.map(({cover_id,...prompt}) => ({...prompt,image:`/api/drawings/${cover_id}/image` }))); return;
+        ) cover LEFT JOIN sketchlet_profiles profile ON profile.owner_hash=cover.owner_hash ORDER BY p.day DESC`;
+      json(res, 200, rows.map(({cover_id,cover_name,...prompt}) => ({...prompt,coverDisplayName:cover_name || '',image:`/api/drawings/${cover_id}/image` }))); return;
     }
     if (pathname === '/api/gallery' && req.method === 'GET') {
       const day = url.searchParams.get('date');

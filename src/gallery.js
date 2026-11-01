@@ -106,6 +106,7 @@ function show(content) {
   disposeHighlights(); disposeHighlights = () => {};
   if (intro) intro.hidden = true;
   hideEditor(); panel.hidden = false; panel.innerHTML = content;
+  mountGalleryNavigation();
   const heading = panel.querySelector('#page-heading');
   if (heading) {
     heading.tabIndex = -1;
@@ -113,7 +114,17 @@ function show(content) {
     heading.focus();
   }
 }
-function title(text, back = location.pathname.replace(/\/$/,'') === '/gallery' ? 'gallery' : 'home') { return `<div class="panel-title"><h1 id="page-heading">${escape(text)}</h1><button class="web-button site-button utility" id="back-home" data-return="${back}">${back === 'gallery' ? 'back to gallery' : 'back to today'}</button></div>`; }
+function mountGalleryNavigation() {
+  if(page!=='gallery')return;
+  const navigation=document.createElement('nav');navigation.className='gallery-mode-links';navigation.setAttribute('aria-label','gallery navigation');
+  navigation.innerHTML='<a href="/gallery">all galleries</a><a href="/timed-gallery">timed trios</a><a href="/untimed-gallery" aria-current="page">untimed drawings</a>';
+  navigation.lastElementChild.onclick=event=>{
+    if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();openArchive();
+  };
+  panel.querySelector('.panel-title')?.after(navigation);
+}
+function title(text, back = ['/gallery','/untimed-gallery'].includes(location.pathname.replace(/\/$/,'')) ? 'gallery' : 'home') { return `<div class="panel-title"><h1 id="page-heading">${escape(text)}</h1><button class="web-button site-button utility" id="back-home" data-return="${back}">${back === 'gallery' ? 'back to gallery' : 'back to untimed'}</button></div>`; }
 function wireHome() { const button=$('#back-home'); button.onclick=button.dataset.return==='gallery'?()=>{openArchive();}:home; }
 function errorScreen(error) {
   show(title('could not load')+`<div class="empty-state"><p>${escape(error.message)}</p><button class="web-button site-button utility" id="retry-page">try again</button></div>`);
@@ -126,13 +137,14 @@ function showLoading(label) {
   hideEditor();
   panel.hidden = false;
   panel.innerHTML = `<div class="panel-title"><h1 id="page-heading">${escape(label)}</h1></div><div class="empty-state" role="status">loading…</div>`;
+  mountGalleryNavigation();
   document.title = `${label} — sketchlet`;
 }
 function hideEditor() { if (studio) studio.hidden=true; if (editorUI) editorUI.bar.hidden=true; }
 function ratingText(drawing) { return drawing.count ? `${counted(drawing.average.toFixed(1), 'star')} · ${counted(drawing.count, 'rating')}` : 'no ratings yet'; }
 function syncHeaderLinks() {
-  const galleryPage = location.pathname.startsWith('/gallery') || location.pathname.startsWith('/d/') || ['gallery', 'rate'].includes(new URLSearchParams(location.search).get('view'));
-  for (const [id, current] of [['open-home', !galleryPage], ['open-archive', galleryPage]]) {
+  const galleryPage = location.pathname.startsWith('/untimed-gallery') || location.pathname.startsWith('/gallery') || location.pathname.startsWith('/d/') || ['gallery', 'rate'].includes(new URLSearchParams(location.search).get('view'));
+  for (const [id, current] of [['open-home', location.pathname === '/'], ['open-archive', galleryPage], ['open-draw', page === 'home']]) {
     const link = $('#' + id);
     if (current) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
@@ -144,7 +156,7 @@ function route(path) {
   navigationAddress = pageAddress();
   syncHeaderLinks();
 }
-function home() { window.location.assign('/'); }
+function home() { window.location.assign('/untimed'); }
 function addReportButton(drawing, container) {
   if (drawing.mine || drawing.removed) return;
   const button = document.createElement('button'); button.className = 'web-button site-button'; button.type = 'button'; button.textContent = 'report drawing';
@@ -280,21 +292,24 @@ function renderRating(){
   };
 }
 async function openArchive(){
-  if (page === 'home') { window.location.assign('/gallery'); return; }
-  route('/gallery');
+  if (page === 'home') { window.location.assign('/untimed-gallery'); return; }
+  route('/untimed-gallery');
   const generation=beginView();
   showLoading('gallery');
   try{
     const days=await viewApi('/api/archive');if(generation!==viewGeneration)return;
-    show(title('gallery','home')+`<div class="gallery-actions"><button class="web-button site-button primary" id="gallery-rate">rate drawings</button></div><div class="archive-grid prompt-grid">${days.length?days.map(day=>`<button class="archive-card prompt-card" data-date="${escape(day.date)}"><img src="${escape(day.image)}" alt="drawing for ${escape(day.prompt)}" loading="lazy" decoding="async"><span>${escape(day.prompt)}</span><small><time class="display-date">${escape(formatPromptDate(day.date))}</time>${counted(day.count, 'drawing')}</small></button>`).join(''):'<p>no drawings yet. yours could be the first.</p>'}</div>`);wireHome();
+    show(title('untimed gallery','home')+`<div class="gallery-actions"><button class="web-button site-button primary" id="gallery-rate">rate drawings</button></div><div class="archive-grid prompt-grid">${days.length?days.map(day=>`<button class="archive-card prompt-card" data-date="${escape(day.date)}"><img src="${escape(day.image)}" alt="drawing for ${escape(day.prompt)}" loading="lazy" decoding="async"><span>${escape(day.prompt)}</span><small><time class="display-date">${escape(formatPromptDate(day.date))}</time>${counted(day.count, 'drawing')}</small></button>`).join(''):'<p>no drawings yet. yours could be the first.</p>'}</div>`);wireHome();
     $('#gallery-rate').onclick=()=>startRating();
+    panel.querySelectorAll('[data-date]').forEach(card=>{
+      const day=days.find(item=>item.date===card.dataset.date);
+      const author=document.createElement('span');author.className='gallery-entry-author';author.textContent=`cover by ${day.coverDisplayName || 'anonymous'}`;
+      card.querySelector('small').before(author);
+    });
     panel.querySelectorAll('[data-date]').forEach(button=>button.onclick=()=>gallery(button.dataset.date));
   }catch(error){if(generation===viewGeneration)errorScreen(error);}
 }
-$('#open-archive').onclick=event=>{
-  if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
-  event.preventDefault();route('/gallery');openArchive();
-};
+// The main gallery navigation opens the mode hub; in-view back buttons keep
+// browsing the untimed archive without replacing it with another game.
 
 async function personalGallery() {
   route('/gallery?view=mine');

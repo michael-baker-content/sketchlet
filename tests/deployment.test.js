@@ -3,9 +3,23 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { readFile } from 'node:fs/promises';
 import { readJson, allowedOrigins } from '../backend/http.mjs';
-import { PUBLIC_FILES, publicFile } from '../backend/public-files.mjs';
+import { PUBLIC_FILES, publicFile, publicPageFile } from '../backend/public-files.mjs';
 import { PAGE_FILES, renderPageShell } from '../backend/page-shell.mjs';
 import { MAX_REQUEST_BYTES, submissionFits } from '../src/upload-limits.js';
+
+test('mode chooser and untimed routes resolve to independent public shells',()=>{
+  assert.equal(publicFile('/draw'),'draw.html');
+  assert.equal(publicFile('/untimed'),'untimed.html');
+  assert.equal(publicFile('/untimed-gallery'),'untimed-gallery.html');
+  assert.equal(publicPageFile(new URL('https://sketchlet.test/gallery?date=2026-11-01')),'untimed-gallery.html');
+  assert.equal(publicPageFile(new URL('https://sketchlet.test/gallery?view=mine')),'untimed-gallery.html');
+  assert.equal(publicPageFile(new URL('https://sketchlet.test/gallery')),'gallery.html');
+  const home=renderPageShell('index.html'),draw=renderPageShell('draw.html');
+  assert.match(home,/today’s featured game · timed/);assert.match(home,/href="\/timed">play today/);
+  assert.match(home,/id="open-draw" href="\/draw"/);
+  for(const route of ['timed','untimed','free-draw'])assert.ok(draw.includes(`href="/${route}"`));
+  assert.doesNotMatch(draw,/src\/studio.js|src\/untimed-page.js|src\/timed-page.js/);
+});
 
 test('local streams and Vercel parsed bodies accept the same JSON', async () => {
   const payload={date:'2026-10-03',image:'data:image/png;base64,test'};
@@ -59,6 +73,7 @@ test('deployment publishes only dist and routes drawing URLs to the app',async()
   assert.equal(config.outputDirectory,'dist');
   assert.ok(config.rewrites.some(rule=>rule.source==='/d/:id' && rule.destination==='/api/pages?__page=/d/:id'));
   assert.ok(config.rewrites.some(rule=>rule.source==='/gallery' && rule.destination==='/api/pages?__page=/gallery'));
+  for(const route of ['draw','untimed','untimed-gallery'])assert.ok(config.rewrites.some(rule=>rule.source===`/${route}` && rule.destination===`/api/pages?__page=/${route}`));
   assert.ok(config.rewrites.some(rule=>rule.source==='/' && rule.destination==='/api/pages?__page=/'));
   assert.equal(config.functions['api/pages.js'].includeFiles,'src/assets/**');
   assert.equal(publicFile('/gallery'),'gallery.html');

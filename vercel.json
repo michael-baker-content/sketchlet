@@ -9,6 +9,11 @@
     "api/pages.js": { "maxDuration": 30, "includeFiles": "src/assets/**" }
   },
   "redirects": [
+    { "source": "/untimed-gallery.html", "destination": "/untimed-gallery", "permanent": true },
+    { "source": "/draw.html", "destination": "/draw", "permanent": true },
+    { "source": "/untimed.html", "destination": "/untimed", "permanent": true },
+    { "source": "/timed.html", "destination": "/timed", "permanent": true },
+    { "source": "/timed-gallery.html", "destination": "/timed-gallery", "permanent": true },
     { "source": "/free-draw.html", "destination": "/free-draw", "permanent": true },
     { "source": "/profile.html", "destination": "/profile", "permanent": true },
     { "source": "/:page(info|about|privacy|community|contact).html", "destination": "/:page", "permanent": true },
@@ -17,6 +22,17 @@
     { "source": "/gallery.html", "destination": "/gallery", "permanent": true }
   ],
   "rewrites": [
+    { "source": "/draw", "destination": "/api/pages?__page=/draw" },
+    { "source": "/draw/", "destination": "/api/pages?__page=/draw" },
+    { "source": "/untimed", "destination": "/api/pages?__page=/untimed" },
+    { "source": "/untimed/", "destination": "/api/pages?__page=/untimed" },
+    { "source": "/untimed-gallery", "destination": "/api/pages?__page=/untimed-gallery" },
+    { "source": "/untimed-gallery/", "destination": "/api/pages?__page=/untimed-gallery" },
+    { "source": "/t/:id", "destination": "/api/pages?__page=/t/:id" },
+    { "source": "/timed", "destination": "/api/pages?__page=/timed" },
+    { "source": "/timed/", "destination": "/api/pages?__page=/timed" },
+    { "source": "/timed-gallery", "destination": "/api/pages?__page=/timed-gallery" },
+    { "source": "/timed-gallery/", "destination": "/api/pages?__page=/timed-gallery" },
     { "source": "/free-draw", "destination": "/api/pages?__page=/free-draw" },
     { "source": "/free-draw/", "destination": "/api/pages?__page=/free-draw" },
     { "source": "/profile", "destination": "/api/pages?__page=/profile" },

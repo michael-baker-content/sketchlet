@@ -4,9 +4,13 @@ a crying dog. a laughing kite. your interpretation.
 
 Sketchlet is a daily drawing playground with a soft spot for the old web: purple panels, chunky buttons, handwritten type, and room for a very silly drawing. A quick doodle belongs here just as much as something you've spent an hour on.
 
-[**draw today's prompt →**](https://sketchlet.app/)
+[**play today's timed game →**](https://sketchlet.app/timed)
 
 ## a little drawing every day
+
+This update adds the timed game, a mode chooser, grouped galleries and trio sharing. See the [release checklist](docs/releases/2026-11-01-timed-mode.md) and the [new note from Michael](docs/announcement-drafts/three-little-drawings.md).
+
+Home features **three little drawings**, the three-round timed game. The **draw** navigation link opens [all drawing modes](https://sketchlet.app/draw): timed, untimed, and free draw. The original daily game now lives at `/untimed`, with the same drafts, prompt dates, submissions, and streaks. The rules below describe that untimed game.
 
 Everyone gets the same action-and-noun prompt. It changes at **midnight Eastern time**, including daylight saving time.
 
@@ -20,6 +24,14 @@ When you're ready:
 - **download** keeps a PNG on your device. It doesn't publish anything or use your daily submission.
 
 Each published drawing has its own shareable link, where you can return to see its ratings. Links include the prompt name and a compact identifier; use **copy link** beside the rating button to share one. **Share card** creates a retro PNG focused on your drawing, with a creator-and-prompt caption, date, and vertical sketchlet branding. The rounded card uses solid borders and omits ratings and the URL. Preview it, copy the image, or download it when your browser does not support image copying. Cards are generated on your device and are not uploaded. Older UUID links still work. Drawing on consecutive days builds your participation streak.
+
+## three little drawings
+
+The separate **three little drawings** game at `/timed` offers three three-minute rounds: a subject, then an action, then another twist. Pause whenever you need; between rounds, keep your drawing or start fresh. Review all three together, download a share card, or explicitly publish to the separate timed gallery. Each daily trio is independent of your regular daily submission. See [timed mode behavior and release checks](docs/TIMED-MODE.md).
+
+Its unfinished session saves on this device and can be finished after midnight, attached to the original prompt date. Each started day has the same stored prompt progression for everyone. Timed participation remains separate from untimed submissions and streaks.
+
+The square 1200×1200 share card arranges the three images in reading order, with abbreviated captions and a fourth quadrant for creator, date and branding. Public trio links use a readable prompt slug and full compact identifier; link previews use the shared wordmark.
 
 ## inside the pencil case
 
@@ -45,13 +57,15 @@ When drawing with a finger, the hollow cursor targets 24 screen pixels above you
 
 ## take a look around
 
-The [gallery](https://sketchlet.app/gallery) groups drawings by prompt. Each prompt's preview shows its highest-rated drawing, or its newest submission if nobody has rated one yet.
+The [gallery hub](https://sketchlet.app/gallery) leads with timed trios, then presents untimed drawings in a separate section. Each has its own gallery. The [untimed gallery](https://sketchlet.app/untimed-gallery) groups drawings by prompt. Each prompt's preview shows its highest-rated drawing, or its newest submission if nobody has rated one yet.
 
-Home's **recent favorites** puts drawings from the past 14 days first, then fills any remaining spots with older favorites. Up to four drawings appear, each with at least two ratings and an average of four stars or better.
+Home shows a timed-gallery preview on the left and an untimed preview on the right, stacking on narrow screens, before Michael's notes. The untimed introduction's **recent favorites** still puts drawings from the past 14 days first, then fills any remaining spots with older favorites. Up to four drawings appear, each with at least two ratings and an average of four stars or better.
+
+The timed gallery groups trios by date and prompt, newest first, and shares each heading across the artists' cards. **Expand** opens a larger view and its sharing options; on phones it uses an accessible icon beside the artist's name. Homepage previews stay compact and name-free, while gallery pages credit creators. Untimed prompt covers credit the artist of the displayed cover.
 
 You can rate drawings **before making your own**. Add a name to your profile, then give drawings 1–5 stars or skip. The queue mixes today's drawings, older prompts, under-rated entries, and favorites. Your own drawings stay out of the queue, and you can revise an earlier vote from a drawing's page.
 
-Old prompts remain open for looking and rating; new submissions belong to today's prompt.
+Old untimed prompts remain open for looking and rating; new untimed submissions belong to today's prompt. Timed games already started on an earlier day can still be finished and published for that day.
 
 ## your little corner
 
@@ -87,11 +101,18 @@ The main pieces are:
 - `src/free-draw-page.js`: `/free-draw` offers a persistent practice canvas with the same tools, full-screen mode, and PNG download. Completed drawings offer a blank canvas or a flattened copy of the submitted image; confirmation protects an existing practice draft. The original gallery entry is unchanged. Opening the bare URL restores the saved practice canvas. `src/editor-loader.js` shares editor loading with the daily page.
 - `src/canvas-cache.js` and `src/pointer-input.js`: reuse rendered strokes and map batched pointer samples to canvas coordinates.
 - `backend/page-shell.mjs`: shared HTML shell for home, gallery, profile, free draw, admin, and information pages, generated during the build and rendered directly by the page server.
-- `src/home-page.js`: today's page; submission status is checked before loading an editor.
+- `backend/mode-pages.mjs`: shared server-rendered mode descriptions, timed home hero, draw chooser, and differentiated gallery sections.
+- `src/home-page.js`: legacy gallery-link handling and independent gallery previews on the timed home introduction; no editor or daily-status loading.
+- `src/untimed-page.js`: original daily game; submission status is checked before loading an editor.
+- `src/gallery-hub.js`: independent timed/untimed previews with localized failures; each section stays navigable if its preview request fails.
+- `src/timed-game.js`, `src/timed-page.js`, and `src/timed-storage.js`: prompt progression, round state, countdown and atomic local recovery.
+- `src/timed-gallery-view.js`, `src/timed-view.js`, and `src/timed-gallery-page.js`: grouped entries, pagination, accessible expand dialogs and shared image rendering.
+- `src/timed-card.js` and `src/share-card.js`: local trio cards and shared caption/branding rules for both games.
+- `backend/timed-game.mjs` and `db/015_timed_game.sql`: independent timed sessions, immutable round uploads and final trio publication.
 - `src/gallery-page.js`: gallery and shared-drawing pages, independent of the editor and today's status request.
-- `src/editor.html`: drawing markup shared by unfinished daily drawings and free draw. `src/submission.js` adds daily submission controls only.
+- `src/editor.html`: drawing markup shared by untimed, timed and free draw. `src/submission.js` adds untimed daily submission controls only.
 - `src/gallery.js`: daily page presentation and community/personal galleries. `src/profile-page.js` owns account and profile management.
-- `src/api-client.js` and `src/page-startup.js`: API requests and conditional home startup.
+- `src/api-client.js` and `src/page-startup.js`: API requests and conditional untimed-game startup.
 - `src/text-format.js`: singular/plural count labels and creator captions shared by gallery text, share cards, and link metadata.
 - `backend/social.mjs`, `backend/social-data.mjs`, and `api/pages.js`: crawler-friendly page metadata and generated social preview images.
 - `backend/admin-auth.mjs`, `backend/admin-store.mjs`, and `src/admin-moderation.js`: administrator sign-in, submission/report review, hide/restore, name clearing, and private audit history. See [admin setup](docs/ADMIN.md).
@@ -110,11 +131,13 @@ Sketchlet is an early version. Optional accounts, reviewed guest-drawing transfe
 
 The `/admin` page supports owner-only GitHub sign-in, submission and report review, reversible drawing removal, display-name clearing, and an activity log. Visitors can report drawings without logging in. Hidden drawings remain that day's submission and cannot be replaced. Guest restrictions, prompt management, and email alerts are still planned.
 
-Public gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five drawings; your personal gallery loads in pages of 24.
+Untimed gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five untimed drawings; your personal gallery loads in pages of 24. The timed gallery loads 24 entries at a time and merges them into date/prompt groups. Timed ratings, profile-gallery integration, guest-work transfers and admin moderation remain future work.
 
 ## keeping the pencils sharp
 
 The admin panel includes an announcement editor with drafts, previews, scheduled publishing, and unpublishing. Published posts appear on Info, and the latest title appears on home. See [announcement setup and usage](docs/ANNOUNCEMENTS.md).
+
+The new [three little drawings note](docs/announcement-drafts/three-little-drawings.md) is prepared for publication after deployment. Announcements live in the database: committing this Markdown file alone does not publish it. The [release checklist](docs/releases/2026-11-01-timed-mode.md) covers validation, migration verification and publishing order.
 
 The dedicated `/profile` page contains name/photo editing, personal drawings, optional account controls, and group creation/membership management. Clerk sessions map to internal Neon accounts. Guest work from this browser or another address can be linked after explicit review and confirmation. Users choose which drawing to keep for each overlapping date; unselected drawings remain stored but hidden. See [account setup](docs/ACCOUNTS.md) and [group membership setup and verification](docs/GROUPS.md) before release.
 

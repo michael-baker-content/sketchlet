@@ -19,7 +19,7 @@ function text(ctx, value, x, y, width, size, { bold = false, color = '#32124f', 
   ctx.fillText(label, x, y);
 }
 
-function caption(ctx, value, x, y, width, height) {
+function caption(ctx, value, x, y, width, height, { align = 'center' } = {}) {
   let lines, size = 44;
   for (; size >= 22; size--) {
     ctx.font = `700 ${size}px ${FONT}`;
@@ -41,7 +41,17 @@ function caption(ctx, value, x, y, width, height) {
   // y is the center baseline of the heading region. Center multiple lines too.
   visible.forEach((line,index) => text(ctx,
     index === maximum - 1 && lines.length > maximum ? line + '…' : line,
-    x,y + (index - (visible.length - 1) / 2) * size * 1.25,width,size,{bold:true,minimum:size,color:'#503666'}));
+    x,align === 'top' ? y + size + index * size * 1.25 : y + (index - (visible.length - 1) / 2) * size * 1.25,width,size,{bold:true,minimum:size,color:'#503666'}));
+}
+
+export { text as cardText, caption as cardCaption };
+export function cardBranding(ctx,x,y,{size=140,width=600,tagline='a little drawing every day',taglineSize=44,taglineOffset=76,rotation=-Math.PI/2}={}) {
+  ctx.save();ctx.translate(x,y);ctx.rotate(rotation);
+  const gradient=ctx.createLinearGradient(-width/2,0,width/2,0);
+  gradient.addColorStop(0,'#4a147b');gradient.addColorStop(.55,'#743d91');gradient.addColorStop(1,'#a43f68');
+  text(ctx,'sketchlet',0,0,width,size,{bold:true,color:gradient});
+  text(ctx,tagline,0,taglineOffset,width-20,taglineSize,{bold:true,color:'#503666'});
+  ctx.restore();
 }
 
 export async function createShareCard(drawing, { signal } = {}) {
@@ -77,13 +87,7 @@ export async function createShareCard(drawing, { signal } = {}) {
     ctx.fillStyle = '#aaa0b5'; ctx.fillRect(126, 213, 188, 6);
 
     // Rotate the branding as a unit so it reads from bottom to top.
-    ctx.save();
-    ctx.translate(220, 535); ctx.rotate(-Math.PI / 2);
-    const gradient = ctx.createLinearGradient(-300, 0, 300, 0);
-    gradient.addColorStop(0, '#4a147b'); gradient.addColorStop(.55, '#743d91'); gradient.addColorStop(1, '#a43f68');
-    text(ctx, 'sketchlet', 0, 0, 600, 140, { bold:true, color:gradient });
-    text(ctx, 'a little drawing every day', 0, 76, 580, 44, { bold:true, color:'#503666' });
-    ctx.restore();
+    cardBranding(ctx,220,535);
 
     // Fit the original artwork without stretching; round only its corners.
     const edge = 704, scale = Math.min(edge / image.naturalWidth, edge / image.naturalHeight);

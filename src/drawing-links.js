@@ -23,3 +23,8 @@ export function drawingIdFromPath(pathname) {
   // Reject aliases whose unused base64 padding bits are nonzero.
   return compactId(id) === token ? id : null;
 }
+
+export function trioPath(id,prompt) { return drawingPath(id,prompt).replace(/^\/d\//,'/t/'); }
+export function trioIdFromPath(pathname) {
+  return pathname.startsWith('/t/') ? drawingIdFromPath(pathname.replace(/^\/t\//,'/d/')) : null;
+}

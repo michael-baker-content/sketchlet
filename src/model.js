@@ -34,6 +34,7 @@ const backgroundOrder = ['Paper','Cream','Pale blue','Light gray','Mint','Sky','
 export const BACKGROUND_COLORS = backgroundOrder.map(name => COLORS.find(entry => entry.name === name));
 export function createDocument() { return { background: '#FFFFFF', strokes: [] }; }
 export function draftKey(day) {
+  if (/^timed:\d{4}-\d{2}-\d{2}$/.test(day)) return day;
   if (day === 'free-draw') return 'free-draw-v1';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Invalid draft day');
   return `prompt-v2:${day}`;

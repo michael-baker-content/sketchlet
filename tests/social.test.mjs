@@ -2,11 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { handlePublicPage, publicOrigin } from '../backend/social.mjs';
-import { drawingPath } from '../src/drawing-links.js';
+import { drawingPath, trioPath } from '../src/drawing-links.js';
 
 const id = '12345678-1234-1234-1234-123456789abc';
 const row = { id, prompt: 'singing kite', date: '2026-10-02', name: 'artist', object_key: 'private-drawing.png' };
 const origin = 'https://sketchlet.example';
+
+test('trio links credit the creator and use the shared wordmark without exposing unpublished entries',async()=>{
+  const trio={id,date:row.date,name:'artist',prompts:['a frog','a frog riding a bicycle','a frog riding a bicycle in a storm']};
+  const path=trioPath(id,trio.prompts[2]);
+  for(const link of [path,`/timed-gallery?entry=${id}`]) {
+    const result=await response(link,{trio:async()=>trio});
+    assert.equal(result.status,200);
+    assert.match(result.body,/artist drew a frog riding a bicycle in a storm in three drawings on sketchlet/);
+    assert.ok(result.body.includes(path));assert.match(result.body,/wordmark-v2\.png/);
+    assert.match(result.body,/src\/timed-gallery-page.js/);
+  }
+  const hidden=await response(path,{trio:async()=>null});assert.equal(hidden.status,404);
+  assert.doesNotMatch(hidden.body,/artist|bicycle/);
+});
 
 test('custom domain metadata uses sketchlet.app without changing local development', () => {
   assert.equal(publicOrigin({}),'http://localhost:5173');
@@ -24,6 +38,17 @@ test('free draw serves its own shell without drawing queries', async () => {
   assert.doesNotMatch(result.body,/src\/home-page.js|src\/gallery-page.js/);
 });
 
+test('mode chooser is readable without an editor and untimed has a separate startup shell',async()=>{
+  const draw=await response('/draw',{drawing:()=>assert.fail('no drawing query'),prompt:()=>assert.fail('no prompt query')});
+  assert.equal(draw.status,200);
+  for(const mode of ['timed','untimed','free-draw'])assert.ok(draw.body.includes(`href="/${mode}"`));
+  assert.doesNotMatch(draw.body,/src\/studio.js|src\/untimed-page.js|src\/timed-page.js/);
+  const untimed=await response('/untimed');assert.equal(untimed.status,200);
+  assert.match(untimed.body,/src\/untimed-page.js/);assert.doesNotMatch(untimed.body,/class="mode-hero"/);
+  const archive=await response('/untimed-gallery');assert.equal(archive.status,200);
+  assert.match(archive.body,/src\/gallery-page.js/);assert.doesNotMatch(archive.body,/id="timed-gallery-heading"/);
+});
+
 test('info is a published guide with its own metadata and no database dependency', async () => {
   const result = await response('/info', {drawing:() => assert.fail('no database'),prompt:() => assert.fail('no database')});
   assert.equal(result.status,200);
@@ -39,6 +64,8 @@ test('published announcements render on Info and latest home preview with safe c
   assert.match(info.body,/&lt;b&gt;New tools&lt;\/b&gt;/);
   assert.match(info.body,/<strong>Try them<\/strong>/);
   const home=await response('/',{announcements});
+  const galleryPosition=home.body.indexOf('class="home-galleries flow-panel"');
+  assert.ok(galleryPosition>=0 && galleryPosition<home.body.indexOf('class="home-announcement"'));
   assert.match(home.body,/latest announcement/);
   assert.match(home.body,/Try &lt;new&gt; tools &amp; ideas\./);
   assert.match(home.body,/href="\/info#new-tools~EjRWeBI0EjQSNBI0VniavA"/);

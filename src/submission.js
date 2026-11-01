@@ -70,7 +70,7 @@ dialog.querySelector('form').onsubmit=async event=>{
     const drawing=await api('/api/drawings',submittedDraft);
     getState().submission=drawing;getState().streak=Math.max(1,getState().streak+1);
     try { await adoptDay(await api('/api/today')); } catch {}
-    dialog.close();window.location.assign('/');
+    dialog.close();window.location.assign('/untimed');
   } catch(error){$('#submission-error').textContent=error.message;}
   finally{saving=false;buttons.forEach(button=>button.disabled=false);$('#submission-name').disabled=false;$('#confirm-submit').textContent='save to gallery';}
 };

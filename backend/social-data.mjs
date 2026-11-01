@@ -2,6 +2,12 @@ import { neon } from '@neondatabase/serverless';
 
 // Public, read-only queries: no visitor cookie, votes, or editor initialization.
 const sql = neon(process.env.DATABASE_URL);
+export async function socialTrio(id) {
+  const [row]=await sql`SELECT e.id,e.prompt_day::text AS date,e.prompts,p.display_name AS name
+    FROM sketchlet_timed_entries e LEFT JOIN sketchlet_profiles p ON p.owner_hash=e.owner_hash
+    WHERE e.id=${id}::uuid AND e.published_at IS NOT NULL`;
+  return row || null;
+}
 export async function socialAnnouncements() {
   return sql`SELECT id,title,body,description,slug,published_at FROM sketchlet_announcements
     WHERE status IN ('published','scheduled') AND published_at<=now()

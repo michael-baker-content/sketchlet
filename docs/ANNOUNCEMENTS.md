@@ -1,5 +1,7 @@
 # Site announcements
 
+Prepared update: [three little drawings, one new way to play](announcement-drafts/three-little-drawings.md). Copy its title, short description and message into the matching admin fields after the timed-mode release is deployed. Editorial files in `docs/announcement-drafts/` are not automatically imported or published by a GitHub push or build.
+
 Run `npm run db:migrate` to apply announcement migrations through `013_announcement_links.sql` before deploying. No new packages, environment variables, or cron jobs are needed.
 
 Announcement links use `/info#title-words~compactIdentifier`. The title-based slug is saved when the post is created (backfilled for existing posts), so subsequent title changes do not break links. The URL-safe identifier retains all UUID bits to avoid collisions. Existing `/info#announcement-UUID` anchors remain available. Homepage links and linked announcement headings use the readable address. These remain anchors within Info's latest 50 published posts, not standalone announcement pages.

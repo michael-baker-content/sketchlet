@@ -21,6 +21,9 @@ http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const pathname = decodeURIComponent(url.pathname);
+    if(/^\/(?:draw|untimed|untimed-gallery)\.html$/.test(pathname)) {
+      res.writeHead(308,{Location:pathname.slice(0,-5)+url.search});res.end();return;
+    }
     if (pathname === '/api/groups' || pathname.startsWith('/api/groups/')) {
       const { handleGroups } = await import('./groups.mjs');
       await handleGroups(req,res,pathname); return;
@@ -28,7 +31,7 @@ http.createServer(async (req, res) => {
     if (pathname === '/api/account' || pathname.startsWith('/api/account/')) {
       await handleAccount(req, res, pathname); return;
     }
-    if (['/profile','/profile/','/profile.html','/free-draw','/free-draw/','/free-draw.html'].includes(pathname)) {
+    if (/^\/(?:draw|untimed|untimed-gallery)(?:\/|\.html)?$/.test(pathname) || pathname.startsWith('/t/') || /^\/timed(?:-gallery)?(?:\/|\.html)?$/.test(pathname) || ['/profile','/profile/','/profile.html','/free-draw','/free-draw/','/free-draw.html'].includes(pathname)) {
       await handlePublicPage(req, res, url); return;
     }
     if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {

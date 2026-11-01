@@ -1,9 +1,15 @@
 import { informationPages } from './information-pages.mjs';
+import { homeContent, homeGalleries, drawContent, galleryContent } from './mode-pages.mjs';
 // Server/build-only template. Values are fixed page definitions, never user input.
 const pages = new Map([
-  ['index.html', { title:'sketchlet - a little drawing every day', label:'today', script:'/src/home-page.js' }],
-  ['gallery.html', { title:'gallery — sketchlet', label:'gallery', script:'/src/gallery-page.js' }],
+  ['index.html', { title:'sketchlet - a little drawing every day', label:'today on sketchlet', content:homeContent, afterContent:homeGalleries, script:'/src/home-page.js' }],
+  ['draw.html', { title:'choose a drawing mode — sketchlet', label:'let’s draw', content:drawContent }],
+  ['untimed.html', { title:'untimed drawing — sketchlet', label:'untimed drawing', script:'/src/untimed-page.js' }],
+  ['gallery.html', { title:'gallery — sketchlet', label:'the galleries', content:galleryContent, script:'/src/gallery-page.js' }],
+  ['untimed-gallery.html', { title:'untimed gallery — sketchlet', label:'untimed gallery', script:'/src/gallery-page.js' }],
   ['free-draw.html', { title:'free draw — sketchlet', label:'free draw', script:'/src/free-draw-page.js' }],
+  ['timed.html', { title:'three little drawings — sketchlet', label:'three little drawings', script:'/src/timed-page.js' }],
+  ['timed-gallery.html', { title:'timed gallery — sketchlet', label:'timed gallery', script:'/src/timed-gallery-page.js' }],
   ['admin.html', { title:'admin — sketchlet', label:'administration', script:'/src/admin-page.js' }],
   ['profile.html', { title:'profile — sketchlet', label:'profile', script:'/src/profile-page.js', draft:true }],
 ]);
@@ -15,6 +21,7 @@ export const PAGE_FILES = [...pages.keys()];
 export function renderPageShell(file) {
   const page = pages.get(file);
   if (!page) return null;
+  const contentTag=['index.html','draw.html','gallery.html'].includes(file)?'div':'article';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -42,16 +49,17 @@ export function renderPageShell(file) {
   ${page.content ? '' : '<noscript><p>Please enable javascript to use sketchlet.</p></noscript>'}
   <header class="site-header">
     <a class="brand" href="/" aria-label="sketchlet home">sketchlet</a>
-    <nav aria-label="main navigation"><a id="open-home" href="/">home</a><a id="open-archive" href="/gallery">gallery</a><a href="/profile"${file === 'profile.html' ? ' aria-current="page"' : ''}>profile</a><a href="/info"${file === 'info.html' ? ' aria-current="page"' : ''}>info</a></nav>
+    <nav aria-label="main navigation"><a id="open-home" href="/"${file === 'index.html' ? ' aria-current="page"' : ''}>home</a><a id="open-draw" href="/draw"${['draw.html','untimed.html','timed.html','free-draw.html'].includes(file) ? ' aria-current="page"' : ''}>draw</a><a id="open-archive" href="/gallery"${['gallery.html','untimed-gallery.html','timed-gallery.html'].includes(file) ? ' aria-current="page"' : ''}>gallery</a><a href="/profile"${file === 'profile.html' ? ' aria-current="page"' : ''}>profile</a><a href="/info"${file === 'info.html' ? ' aria-current="page"' : ''}>info</a></nav>
   </header>
   <main id="main-content" tabindex="-1">
     <section id="page-content" class="flow-panel" aria-labelledby="page-heading">
       <div class="panel-title"><h1 id="page-heading">${page.label}</h1></div>
-      ${page.content ? `<article class="information-copy">${page.draft ? '<p class="draft-notice"><strong>Draft for review</strong> · updated oct. 10, 2026. This page is not a finalized policy.</p>' : ''}${page.content}</article>` : '<div class="empty-state" role="status">loading…</div>'}
+      ${page.content ? `<${contentTag} class="${contentTag==='div' ? 'mode-page' : 'information-copy'}">${page.draft ? '<p class="draft-notice"><strong>Draft for review</strong> · updated oct. 10, 2026. This page is not a finalized policy.</p>' : ''}${page.content}</${contentTag}>` : '<div class="empty-state" role="status">loading…</div>'}
     </section>
+    ${page.afterContent || ''}
   </main>
   <footer class="site-footer">
-    <nav aria-label="footer navigation">${[...informationPages].map(([slug, info]) => `<a href="/${slug}"${file === `${slug}.html` ? ' aria-current="page"' : ''}>${info.label.replace('&', '&amp;')}</a>`).join('')}</nav>
+    <nav aria-label="footer navigation"><a href="/gallery"${file === 'gallery.html' ? ' aria-current="page"' : ''}>gallery</a>${[...informationPages].map(([slug, info]) => `<a href="/${slug}"${file === `${slug}.html` ? ' aria-current="page"' : ''}>${info.label.replace('&', '&amp;')}</a>`).join('')}</nav>
     <small>© 2026 Michael Baker</small>
   </footer>
   <div id="toast" role="status" class="toast"></div>

@@ -10,7 +10,7 @@ async function start() {
   $('.studio-title').textContent = 'free draw';
   const bar = document.createElement('div');
   bar.className = 'submit-bar';
-  bar.innerHTML = '<div class="submit-actions"><div class="save-buttons"><a class="web-button site-button free-draw-back" href="/">back to today</a></div></div><p class="reading-copy content-notice free-draw-guidance">Experiment with the tools. Your drawing saves on this device, separately from your daily drawing. Download it to keep a copy.</p>';
+  bar.innerHTML = '<div class="submit-actions"><div class="save-buttons"><a class="web-button site-button free-draw-back" href="/draw">all drawing modes</a></div></div><p class="reading-copy content-notice free-draw-guidance">Experiment with the tools. Your drawing saves on this device, separately from your daily drawings. Download it to keep a copy.</p>';
   const download = $('#download');
   download.className = 'web-button site-button'; download.textContent = 'download';
   download.setAttribute('aria-label','download drawing as PNG'); download.hidden = false;

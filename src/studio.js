@@ -1,4 +1,4 @@
-import { COLORS, BACKGROUND_COLORS, colorEntry, BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, validBrushSize, CANVAS_SIZE, createDocument, draftKey, restoreDraft, History } from './model.js';
+import { COLORS, BACKGROUND_COLORS, colorEntry, BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, validBrushSize, CANVAS_SIZE, createDocument, draftKey, restoreDraft, validDocument, History } from './model.js';
 import { BRUSH_SHAPES, DRAWING_TOOLS, createBrushRenderer, roughVertices } from './brushes.js';
 import { fillRuns, drawFill } from './fill.js';
 import { openDraftDatabase, readDraft } from './draft-storage.js';
@@ -173,8 +173,8 @@ function render() {
   return canvasAvailable();
 }
 function syncControls() {
-  $('#undo').disabled = !history.past.length; $('#redo').disabled = !history.future.length;
-  $('#clear').disabled = !history.document.strokes.length;
+  $('#undo').disabled = !ready || !history.past.length; $('#redo').disabled = !ready || !history.future.length;
+  $('#clear').disabled = !ready || !history.document.strokes.length;
   for (const button of document.querySelectorAll('[data-background]')) { const selected = button.dataset.background === history.document.background; button.classList.toggle('selected', selected); button.setAttribute('aria-pressed', selected); }
   syncToolViews();
 }
@@ -193,7 +193,18 @@ function setDraftStatus(message) {
   showDraftStatus();
 }
 document.addEventListener('sketchlet:page-ready', showDraftStatus);
-function changed() { render(); syncControls(); scheduleSave(); }
+let documentChanged = null;
+let beforeEdit = null;
+export function onDocumentChange(callback) { documentChanged = callback; }
+export function onBeforeEdit(callback) { beforeEdit = callback; }
+// Check the deadline before input changes the document, even if a timer task was delayed.
+for (const type of ['pointerdown','pointermove','pointerup','click','change','keydown']) {
+  document.addEventListener(type,event => {
+    if (!beforeEdit || !event.target.closest?.('.drawing-surface,.toolbox,.focus-tools,.history-actions')) return;
+    if (!beforeEdit()) { event.preventDefault(); event.stopImmediatePropagation(); }
+  },true);
+}
+function changed() { render(); syncControls(); scheduleSave(); documentChanged?.(); }
 function selectTool(next) {
   if (!['brush', 'eraser'].includes(next)) return;
   tool = next;
@@ -343,6 +354,7 @@ document.addEventListener('keydown', event => {
   // Text editing and secondary dialogs own their keyboard shortcuts.
   if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
   if (document.querySelector('dialog[open]:not(.drawing-focus)')) return;
+  if (beforeEdit && !beforeEdit()) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey ? history.redo() : history.undo()) changed(); }
 });
 $('#download').onclick = () => {
@@ -350,9 +362,14 @@ $('#download').onclick = () => {
   if (!render()) { toast('canvas recovering. please try again.'); return; }
   canvas.toBlob(blob => { if (!blob || !canvasAvailable()) { toast('Could not save the image. Please try again.'); return; } const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'sketchlet.png'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('PNG downloaded.'); }, 'image/png');
 };
-function scheduleSave() { setDraftStatus('saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(() => persist(), 200); }
+function scheduleSave() {
+  // The timed controller saves document + clock state in one transaction.
+  if (promptDay?.startsWith('timed:')) return;
+  setDraftStatus('saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(() => persist(), 200);
+}
 async function persist() {
   if (!promptDay) return;
+  if (promptDay.startsWith('timed:')) return;
   if (!db) { setDraftStatus('saving unavailable'); return; }
   // Capture the date and document together before any async work or day switch.
   const day = promptDay, record = { day, document: history.document };
@@ -379,6 +396,27 @@ export function setPromptDay(day) {
   return setDraftScope(day);
 }
 export function setFreeDraw() { return setDraftScope('free-draw'); }
+// Timed play uses the same renderer and history, with an independent draft scope.
+export function setTimedDay(day) { return setDraftScope(`timed:${day}`); }
+export function lockDrawing(locked) {
+  if (active) finish({ pointerId });
+  ready = !locked;
+  $('.toolbox').inert = locked;
+  drawingSurface.inert = locked;
+  syncControls(); syncToolViews();
+}
+// Committed History documents are immutable; storage snapshots before queuing writes.
+export function timedDocument() { return history.document; }
+export async function restoreTimedDocument(document) {
+  if (!validDocument(document)) throw new Error('could not restore this timed drawing');
+  if (document.strokes[0]?.tool === 'image') await prepareImageStroke(document.strokes[0]);
+  history = new History(structuredClone(document)); strokeCache.invalidate(); render(); syncControls();
+}
+export function timedImage() {
+  if (active) finish({ pointerId });
+  if (!render()) throw new Error('canvas recovering. please try again.');
+  return canvas.toDataURL('image/png');
+}
 export function hasFreeDrawing() {
   return promptDay === 'free-draw' && (history.document.strokes.length > 0 || history.document.background !== '#FFFFFF');
 }

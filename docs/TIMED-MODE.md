@@ -1,0 +1,48 @@
+# Three little drawings
+
+The second daily game lives at `/timed`; `/timed-gallery` presents each published trio together. Untimed daily drawings, limits, streaks and free draw remain independent.
+
+Home now features timed play. The top-nav **draw** link opens `/draw`, with timed first, then the original daily game at `/untimed`, then free draw. `/gallery` emphasizes timed trio previews above a separate untimed section; its previews load independently. The untimed archive lives at `/untimed-gallery`, while historical drawing/rating/gallery query links remain supported. This navigation change requires no database migration.
+
+Each Eastern prompt date has one authored three-stage prompt: a subject, an action, and an additional condition. The initial calendar contains 14 curated trios in a deterministic rotation in `src/timed-game.js`. Expand this calendar by appending authored trios; the shared `sketchlet_timed_prompts` row preserves each started day's expansions for everyone across later calendar updates. Entries also retain their prompt snapshots.
+
+Players have three minutes per round. Between rounds they see the previous image and next prompt, choose to continue the existing document or start blank, then explicitly start. Continuing retains editable strokes and the background but begins a new undo history on reload. Earlier round images are immutable snapshots. At zero, the active stroke is finished at its last accepted sample and drawing locks before a short completion animation. Reduced motion skips the animation. Older unfinished two-minute drafts receive the extra minute once when reopened, preserving time already spent; completed snapshots remain final.
+
+The countdown uses monotonic elapsed time rather than counting interval callbacks. It pauses manually, when hidden, on window blur and when leaving. Returning and reloading require explicit resume. The active document, completed PNGs, round, phase and remaining time are saved together in IndexedDB after document edits and once per second while running. Abrupt browser/device termination can lose up to the latest checkpoint and an unfinished stroke, as browser shutdown cannot guarantee asynchronous writes. Web Locks prevent simultaneous play of one session in multiple tabs; unsupported browsers cannot start a timed game. Draft storage is required for starting.
+
+The server reserves one row per owner and Eastern date. This is daily participation, not verified timing. A registered unfinished session can finish and publish after midnight, remaining attached to its original date; the new day's game is independent. Earlier unfinished games appear on the entry screen. Missing local session data cannot restart a reserved game; drafts do not sync across devices. A published trio remains available by link across devices.
+
+Publication is explicit and final. The three 1200px PNGs upload in separate bounded requests, each validated and re-encoded by the existing Sharp pipeline. The first accepted object for each round wins; retries do not replace it. Only after all three keys exist can publication expose the trio or its image endpoints. Uploads and publication use the existing identity resolution, origin policy, and rate limits. Unique object names and conditional database updates protect concurrent retries and publication. Cleanup removes only explicitly unreferenced uploads; ambiguous database failures retain objects for reconciliation, following existing daily submission policy.
+
+Gallery pagination uses the prompt date and UUID together, avoiding duplicate-date skips. All prompt/name text is inserted using text nodes. Share cards are generated locally and can be downloaded before publication. Image sharing uses native file sharing or clipboard support when available; download remains the fallback. Public links use the site's wordmark social preview, rather than uploading card images.
+
+Share cards use a square 1200×1200 canvas with a 2×2 layout: round 1 top left, round 2 top right, round 3 bottom left, and creator/date/branding bottom right. Each drawing is 440px square before the shared optical inset, with rounded frames and a numbered, shortened incremental caption beginning 20px beneath it. The first two captions end with ellipses; inserted adjective conditions have explicitly authored short labels. There is no separate bottom text. The lavender background, Unkempt caption fitting, gradient wordmark and preview dialog match untimed sharing; branding is horizontal within its quadrant. Readable `/t/prompt-slug~compact-id` links preserve every UUID bit through the shared drawing-link helpers; legacy `/timed-gallery?entry=UUID` links remain valid and open the canonical address. Server-rendered metadata credits the creator and final prompt, checks publication, and retains the shared wordmark preview image.
+
+The timed gallery link lives with the shared footer links. Gallery play/browse actions sit in a padded row below the drawings, outside the heading strip. During play, large high-contrast countdown numerals sit on a cream inset panel. A small rocking pencil follows the remaining ink bar; pause stops the rocking, and reduced motion removes animation and transitions. The same timer moves between desktop, mobile and full-screen controls.
+
+Homepage gallery previews omit usernames and retain abbreviated image captions. The gallery hub and dedicated timed gallery group entries by date and the full three-stage prompt, newest date first. Date and quoted progression appear once above the group's cards. Cards show the artist, three images without visible captions, and an expand button. The expanded native modal contains the larger images, context, drawing link, copy link, download card and share image actions; Escape/close returns focus to the triggering button. Pagination merges into existing groups and deduplicates entries. Full round prompts remain in image alternative text. Untimed prompt covers credit the specific cover artist rather than attributing the whole prompt group. Home previews use smaller square thumbnails to sit closer in size to untimed previews; the timed listing uses compact cards rather than full-width rows. Share-card and link-preview attribution remain unchanged.
+
+## Scope boundaries
+
+Timed entries have their own table and do not appear in existing daily ratings, personal-gallery queries, streaks, account-linking conflict reviews, or admin drawing queues. Existing guest-to-account transfers apply to untimed drawings only; timed entries stay with their original identity. Group feeds remain deferred. Plan timed moderation/reporting and guest-entry linking before a broad public rollout; this implementation does not silently repurpose untimed drawing records or their permissions.
+
+## Release checks (run by Michael)
+
+No checks or migration were run by the agent.
+
+1. `npm run check`
+2. `npm run test:browser`
+3. `npm run build`
+4. Apply `npm run db:migrate` to the intended development/preview database before exercising the new API. This includes `015_timed_game.sql`; do not point it at production without reviewing the migration.
+
+Manual review on a phone and tablet:
+
+- Start all three rounds; verify the next prompt remains hidden until its round, and compare keep versus fresh.
+- Pause mid-stroke; switch apps, return, refresh, and close/reopen. Confirm explicit resume and preserved remaining time.
+- Open the same daily session in two tabs; confirm the second cannot draw.
+- Let time run out mid-stroke, including line previews and full-screen mode. Confirm no undo, fill, clear or drawing after expiry.
+- Inspect normal and full-screen timer visibility at 320×650 and on portrait tablets. Check keyboard focus, one completion announcement and reduced motion.
+- Finish a prior-date session after Eastern midnight and start the new day's game independently.
+- Download and share the card; publish with an interrupted round-upload request, retry, and verify all three images retain their order.
+- Open the link as another guest and signed-in account. Unpublished entries/images must be inaccessible; published entries must be final.
+- Recheck untimed submission, free draw and existing guest/account behavior.

@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { drawingIdFromPath, drawingPath } from '../src/drawing-links.js';
+import { drawingIdFromPath, drawingPath, trioIdFromPath, trioPath } from '../src/drawing-links.js';
 import { formatPromptDate } from '../src/prompts.js';
 import { drawingCaption } from '../src/text-format.js';
 import { renderPageShell } from './page-shell.mjs';
+import { publicPageFile } from './public-files.mjs';
 import { informationPage } from './information-pages.mjs';
 import { announcementMarkup, announcementPath } from '../src/announcement-format.js';
 
@@ -68,6 +69,7 @@ async function renderBrandPreview() {
 }
 
 const defaults = {
+  trio: async id => (await import('./social-data.mjs')).socialTrio(id),
   announcements: async () => (await import('./social-data.mjs')).socialAnnouncements(),
   drawing: async id => (await import('./social-data.mjs')).socialDrawing(id),
   prompt: async date => (await import('./social-data.mjs')).socialPrompt(date),
@@ -80,6 +82,29 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
   try {
     const origin = dependencies.origin || publicOrigin();
     const path = url.pathname;
+    if (/^\/draw(?:\/|\.html)?$/.test(path)) {
+      const html=renderPageShell('draw.html').replace(/<title>[\s\S]*?<\/title>/,socialTags({path:'/draw',title:'choose a drawing mode — sketchlet',description:'Play three little drawings, take your time with the untimed daily prompt, or explore free draw.'},origin));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end(req.method==='HEAD'?undefined:html);return;
+    }
+    const trioId=trioIdFromPath(path) || (path.replace(/\/$/,'')==='/timed-gallery' ? url.searchParams.get('entry') : null);
+    if(trioId || path.startsWith('/t/')) {
+      if(!trioId || !uuid.test(trioId))throw Object.assign(new Error('not found'),{status:404});
+      const row=await deps.trio(trioId);
+      if(!row)throw Object.assign(new Error('not found'),{status:404});
+      const meta={path:trioPath(row.id,row.prompts[2]),title:`${drawingCaption(row.name,row.prompts[2])} in three drawings on sketchlet`,
+        description:`Three interpretations by ${row.name || 'someone'}, drawn on ${formatPromptDate(row.date)}. Explore the whole trio on sketchlet.`};
+      const html=renderPageShell('timed-gallery.html').replace(/<title>[\s\S]*?<\/title>/,socialTags(meta,origin));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store'});
+      res.end(req.method==='HEAD' ? undefined : html);return;
+    }
+    if (/^\/timed(?:-gallery)?(?:\/|\.html)?$/.test(path)) {
+      const gallery = path.startsWith('/timed-gallery');
+      const file = gallery ? 'timed-gallery.html' : 'timed.html';
+      const html = renderPageShell(file).replace(/<title>[\s\S]*?<\/title>/,socialTags({path:gallery?'/timed-gallery':'/timed',title:gallery?'timed gallery — sketchlet':'three little drawings — sketchlet',description:'Three drawings. Three minutes each. One idea that grows with every round.'},origin));
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end(req.method === 'HEAD' ? undefined : html);return;
+    }
     if (path === '/free-draw' || path === '/free-draw/' || path === '/free-draw.html') {
       const html = renderPageShell('free-draw.html').replace(/<title>[\s\S]*?<\/title>/, socialTags({path:'/free-draw',title:'free draw — sketchlet',description:'Experiment with the drawing tools. Your canvas stays on this device.'}, origin));
       res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
@@ -129,7 +154,7 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
     const id = drawingIdFromPath(path);
     const date = path.replace(/\/$/, '') === '/gallery' ? url.searchParams.get('date') : null;
     let meta = { path: '/', title: 'sketchlet - a little drawing every day',
-      description: 'One playful prompt each day. Draw your interpretation, explore the gallery, and rate other doodles.' };
+      description: 'Three drawings. Three minutes each. Play today’s timed game, or choose untimed drawing and free draw.' };
     let row = null;
     if (id) {
       row = await deps.drawing(id);
@@ -145,12 +170,17 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
       meta = { path: `/gallery?date=${date}`, title: `${row.prompt} - sketchlet gallery`,
         description: `Explore the drawings for “${row.prompt}” on ${formatPromptDate(date)}.` };
     } else if (path === '/gallery' || path === '/gallery/') {
-      meta = { ...meta, path: '/gallery', title: 'gallery - sketchlet', description: 'Explore daily drawing prompts and rate the community’s creations on sketchlet.' };
+      meta = { ...meta, path: '/gallery', title: 'gallery - sketchlet', description: 'Explore timed drawing trios and individual untimed drawings in two distinct galleries.' };
+    } else if (/^\/untimed(?:\/|\.html)?$/.test(path)) {
+      meta={path:'/untimed',title:'untimed drawing — sketchlet',description:'One shared daily prompt, at your own pace. Draw, review, and share your interpretation.'};
+    } else if (/^\/untimed-gallery\/?$/.test(path)) {
+      meta={path:'/untimed-gallery',title:'untimed gallery — sketchlet',description:'Explore individual drawings from the untimed daily game, browse prompts, and rate the community’s creations.'};
     } else if (path !== '/') {
       throw Object.assign(new Error('not found'), { status: 404 });
     }
-    let html = await deps.html(path === '/' ? 'index.html' : 'gallery.html');
-    if (path === '/') {
+    const untimed=/^\/untimed(?:\/|\.html)?$/.test(path);
+    let html = await deps.html(publicPageFile(url) || 'gallery.html');
+    if (path === '/' || untimed) {
       try {
         const [latest] = await deps.announcements();
         if (latest) html = html.replace('</main>',`<aside class="home-announcement" aria-label="latest announcement"><div class="panel-title"><h2>from Michael</h2><span aria-hidden="true">✉</span></div><div class="home-announcement-body reading-copy"><p class="home-announcement-label">Latest site news</p><a href="${escape(announcementPath(latest))}">${escape(latest.title)}</a>${latest.description ? `<p>${escape(latest.description)}</p>` : ''}</div></aside></main>`);
@@ -160,7 +190,7 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
       }
     }
     const body = html.replace(/<title>[\s\S]*?<\/title>/, socialTags(meta, origin));
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': id ? 'private, no-store' : path === '/' ? 'no-store' : 'public, max-age=0, s-maxage=300' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': id || untimed ? 'private, no-store' : path === '/' ? 'no-store' : 'public, max-age=0, s-maxage=300' });
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch (error) {
     const status = error.status === 404 ? 404 : 503;

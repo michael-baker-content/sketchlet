@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { publicFile } from '../../backend/public-files.mjs';
+import { publicFile, publicPageFile } from '../../backend/public-files.mjs';
 import { renderPageShell } from '../../backend/page-shell.mjs';
 import { handlePublicPage } from '../../backend/social.mjs';
 import { createAdminHandler } from '../../backend/admin-auth.mjs';
@@ -50,6 +50,7 @@ async function fixture(page, overrides = {}, { emptyDraft = false } = {}) {
       '/api/today': today,
       '/api/archive': [{ date: drawing.date, prompt: drawing.prompt, count: 1, image: drawing.image }],
       '/api/highlights': [],
+      '/api/timed/gallery': {entries:[],next:null},
       '/api/gallery': [drawing],
       ['/api/drawings/' + id]: drawing,
       '/api/profile': { displayName: 'tester' },
@@ -64,7 +65,7 @@ async function fixture(page, overrides = {}, { emptyDraft = false } = {}) {
       '/api/account/config': {enabled:false},
     };
     if (url.pathname in data) return route.fulfill({ json: data[url.pathname] });
-    const file = publicFile(url.pathname);
+    const file = publicPageFile(url);
     if (!file) return route.fulfill({ status: 404, body: 'not found' });
     const body = renderPageShell(file) ?? await readFile(new URL('../../' + file, import.meta.url));
     const contentType = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[extname(file)];
@@ -72,6 +73,52 @@ async function fixture(page, overrides = {}, { emptyDraft = false } = {}) {
   });
   return { requests, errors };
 }
+
+test('home features timed play and draw offers all three modes without loading an editor',async({page})=>{
+  const {requests,errors}=await fixture(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'three little drawings',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'play today',exact:true})).toHaveAttribute('href','/timed');
+  await expect(page.locator('.mode-home-links a[href="/gallery"]')).toHaveCount(0);
+  await expect(page.locator('#page-content .home-galleries')).toHaveCount(0);
+  const heroBounds=await page.locator('#page-content').boundingBox();
+  const galleryBounds=await page.locator('main > .home-galleries').boundingBox();
+  expect(galleryBounds.y-(heroBounds.y+heroBounds.height)).toBeGreaterThanOrEqual(20);
+  await expect(page.locator('.home-gallery-columns > section').nth(0)).toHaveAttribute('aria-labelledby','timed-gallery-heading');
+  await expect(page.locator('.home-gallery-columns > section').nth(1)).toHaveAttribute('aria-labelledby','untimed-gallery-heading');
+  await page.setViewportSize({width:1280,height:900});
+  const timedGallery=await page.locator('.home-gallery-columns > section').nth(0).boundingBox();
+  const untimedGallery=await page.locator('.home-gallery-columns > section').nth(1).boundingBox();
+  expect(timedGallery.x).toBeLessThan(untimedGallery.x);expect(timedGallery.y).toBeCloseTo(untimedGallery.y,0);
+  await page.getByRole('navigation',{name:'main navigation'}).getByRole('link',{name:'draw',exact:true}).click();
+  await expect(page).toHaveURL(/\/draw$/);
+  for(const [label,href] of [['play timed','/timed'],['draw untimed','/untimed'],['open free draw','/free-draw']]) {
+    await expect(page.getByRole('link',{name:label,exact:true})).toHaveAttribute('href',href);
+  }
+  for(const width of [320,1280]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
+  }
+  expect(requests).not.toContain('/api/today');expectNoEditor(requests);expect(errors).toEqual([]);
+});
+
+test('gallery hub separates timed trios from untimed entries and localizes preview failures',async({page})=>{
+  const trio={id,date:today.date,displayName:'artist',url:'/timed-gallery?entry='+id,
+    prompts:['a frog','a frog dancing','a frog dancing in the rain'],images:[drawing.image,drawing.image,drawing.image]};
+  const {requests,errors}=await fixture(page,{'/api/timed/gallery':route=>route.fulfill({json:{entries:[trio],next:null}})});
+  await page.goto('/gallery');
+  await expect(page.locator('#timed-gallery-previews .timed-sequence figure')).toHaveCount(3);
+  await expect(page.locator('#untimed-gallery-previews > a')).toHaveCount(1);
+  const timed=await page.locator('[aria-labelledby="timed-gallery-heading"]').boundingBox();
+  const untimed=await page.locator('[aria-labelledby="untimed-gallery-heading"]').boundingBox();
+  expect(timed.y).toBeLessThan(untimed.y);
+  await page.route('**/api/timed/gallery',route=>route.fulfill({status:503,json:{error:'offline'}}));
+  await page.reload();
+  await expect(page.locator('[data-retry="timed"]')).toBeVisible();
+  await expect(page.locator('#untimed-gallery-previews > a')).toHaveCount(1);
+  await expect(page.getByRole('link',{name:'explore timed trios',exact:true})).toBeVisible();
+  expect(requests).not.toContain('/api/today');expectNoEditor(requests);expect(errors).toEqual([]);
+});
 
 test('free draw saves separately and restores without API requests', async ({page}) => {
   const {requests,errors} = await fixture(page);
@@ -539,7 +586,7 @@ test('profile editing reads the active identity name instead of a cached guest n
     '/api/profile': route => route.fulfill({json:{displayName:'account artist'}}),
   });
   await page.addInitScript(() => localStorage.setItem('sketchlet.displayName','old guest'));
-  await page.goto('/gallery');
+  await page.goto('/untimed-gallery');
   await page.getByRole('link',{name:'profile',exact:true}).click();
   await expect(page.locator('#profile-name')).toHaveValue('account artist');
 });
@@ -617,7 +664,7 @@ for (const expired of [false,true]) test(`remembered account ${expired ? 'expiry
   await page.route('https://fixture.clerk.accounts.dev/**', route => route.fulfill({contentType:'text/javascript',body:route.request().url().includes('/ui@') ? 'window.__internal_ClerkUICtor = {};' : `
     window.Clerk = {session:${expired ? 'null' : "{id:'fixture',getToken:async () => 'account-token'}"},load:async()=>{}};
   `}));
-  await page.goto('/');
+  await page.goto('/untimed');
   if (expired) {
     await expect(page.getByRole('heading',{name:'welcome back',exact:true})).toBeVisible();
     const signIn = page.getByRole('link',{name:'sign in again',exact:true});
@@ -758,7 +805,7 @@ test('admin activity renders as text and sign-out clears the private view', asyn
 
 test('fresh day shows instructions and preloads without mounting the editor until begin', async ({ page }) => {
   const { errors } = await fixture(page, {}, { emptyDraft: true });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#begin-drawing')).toBeVisible();
   await expect(page.locator('#page-loader')).toBeHidden();
   await expect(page.locator('.drawing-welcome')).toContainText(today.prompt);
@@ -769,9 +816,9 @@ test('fresh day shows instructions and preloads without mounting the editor unti
   expect(errors).toEqual([]);
 });
 
-test('home announcement shares the daily column and survives opening the editor',async({page})=>{
+test('untimed announcement shares the daily column and survives opening the editor',async({page})=>{
   await fixture(page,{
-    '/':async route=>{
+    '/untimed':async route=>{
       let status,headers,body;
       await handlePublicPage({method:'GET'},{writeHead(code,values){status=code;headers=values;},end(value){body=value;}},new URL(route.request().url()),{
         origin:'http://sketchlet.test',announcements:async()=>[{id,title:'Make yourself at home',body:'Hello',published_at:'2026-10-13T12:00:00Z'}],
@@ -779,7 +826,7 @@ test('home announcement shares the daily column and survives opening the editor'
       await route.fulfill({status,headers,body});
     },
   },{emptyDraft:true});
-  await page.goto('/');
+  await page.goto('/untimed');
   const column=page.locator('.welcome-day-column');
   await expect(column.locator('.welcome-day')).toBeVisible();
   await expect(column.locator('.home-announcement')).toBeVisible();
@@ -800,7 +847,7 @@ test('recent favorites refresh independently and stop requesting when drawing be
   const { errors } = await fixture(page, {
     '/api/highlights': route => route.fulfill({json:++refreshes === 1 ? [{...drawing,average:4.5,count:2}] : []}),
   },{emptyDraft:true});
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('.highlight-card')).toHaveCount(1);
   await expect(page.locator('.highlight-card')).toHaveAttribute('href',drawing.url);
   await expect(page.locator('.highlight-card small')).toHaveText('4.5 / 5 · 2 ratings');
@@ -826,7 +873,7 @@ test('recent favorites refresh independently and stop requesting when drawing be
 
 test('recent favorites failure leaves drawing available', async ({ page }) => {
   await fixture(page,{'/api/highlights':route=>route.fulfill({status:503,json:{error:'unavailable'}})},{emptyDraft:true});
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('.highlights-status')).toContainText('could not refresh');
   await expect(page.locator('#begin-drawing')).toBeEnabled();
   await expect(page.locator('.home-highlights button')).toBeVisible();
@@ -838,7 +885,7 @@ test('removed submission shows its reason without an editor, image, or sharing a
     '/api/today':route => route.fulfill({ json:{ ...today,submission:removed } }),
     '/api/profile/drawings':route => route.fulfill({ json:{ drawings:[removed],next:null } }),
   });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#page-content')).toContainText('removed as spam.');
   await expect(page.locator('#page-content')).toContainText('a replacement cannot be submitted');
   await expect(page.locator('#begin-drawing,#copy-drawing-link,.finished-drawing,canvas')).toHaveCount(0);
@@ -938,7 +985,7 @@ test('begin rechecks a submission created while reading instructions', async ({ 
   await fixture(page, { '/api/today': route => route.fulfill({ json: {
     ...today, submission: ++calls === 1 ? null : drawing,
   } }) }, { emptyDraft: true });
-  await page.goto('/');
+  await page.goto('/untimed');
   await page.locator('#begin-drawing').click();
   await expect(page.locator('.finished-drawing')).toBeVisible();
   await expect(page.locator('canvas,.studio')).toHaveCount(0);
@@ -949,7 +996,7 @@ test('startup loader conceals the shell until the editor is ready and respects r
   const pending = new Promise(resolve => { release = resolve; });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await fixture(page, { '/api/today': async route => { await pending; await route.fulfill({ json: today }); } });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#page-loader')).toBeVisible();
   await expect(page.locator('.site-header')).toBeHidden();
   expect(await page.locator('.loading-sketch path').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
@@ -960,14 +1007,14 @@ test('startup loader conceals the shell until the editor is ready and respects r
   await expect(page.locator('.site-header')).toBeVisible();
 });
 
-test('completed home waits for its image before revealing the page', async ({ page }) => {
+test('completed untimed page waits for its image before revealing the page', async ({ page }) => {
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   await fixture(page, {
     '/api/today': route => route.fulfill({ json: { ...today, submission: drawing } }),
     [drawing.image]: async route => { await pending; await route.fulfill({ contentType: 'image/png', body: pixel }); },
   });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/untimed', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.finished-drawing')).toHaveCount(1);
   await expect(page.locator('#page-loader')).toBeVisible();
   await expect(page.locator('.site-header')).toBeHidden();
@@ -978,7 +1025,7 @@ test('completed home waits for its image before revealing the page', async ({ pa
 
 test('startup failure dismisses the loader and offers retry', async ({ page }) => {
   await fixture(page, { '/api/today': route => route.fulfill({ status: 503, json: { error: 'offline' } }) });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#page-loader')).toBeHidden();
   await expect(page.locator('#page-content')).toContainText('offline');
   await expect(page.locator('#page-content').getByRole('button', { name: 'try again' })).toBeVisible();
@@ -986,8 +1033,8 @@ test('startup failure dismisses the loader and offers retry', async ({ page }) =
 
 test('missing page module stops the loader animation and exposes retry', async ({ page }) => {
   await page.clock.install();
-  await fixture(page, { '/src/home-page.js': route => route.abort() });
-  await page.goto('/');
+  await fixture(page, { '/src/untimed-page.js': route => route.abort() });
+  await page.goto('/untimed');
   await expect(page.locator('#page-loader')).toBeVisible();
   await page.clock.fastForward(15001);
   await expect(page.locator('#loading-retry')).toBeVisible();
@@ -997,7 +1044,7 @@ test('missing page module stops the loader animation and exposes retry', async (
 
 test('incremental pencil matches replay pixels over texture, after recovery and erasing', async ({ page }) => {
   await fixture(page);
-  await page.goto('/gallery');
+  await page.goto('/untimed-gallery');
   const results = await page.evaluate(async () => {
     const { createBrushRenderer } = await import('/src/brushes.js');
     const { createActivePencilCache } = await import('/src/canvas-cache.js');
@@ -1041,7 +1088,7 @@ test('shared footer follows page content, aligns with the header, and stays out 
   await fixture(page);
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height:900 });
-    for (const path of ['/', '/gallery', '/gallery?date=' + drawing.date, drawingPath(id, drawing.prompt)]) {
+    for (const path of ['/untimed', '/untimed-gallery', '/gallery?date=' + drawing.date, drawingPath(id, drawing.prompt)]) {
       await page.goto(path);
       await expect(page.locator('#page-loader')).toBeHidden();
       const footer = page.locator('body > footer');
@@ -1058,7 +1105,7 @@ test('shared footer follows page content, aligns with the header, and stays out 
     }
   }
   await page.setViewportSize({ width:320, height:650 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   await page.locator('.focus-launch').click();
   await expect(page.locator('footer')).toBeHidden();
@@ -1068,7 +1115,7 @@ test('shared footer follows page content, aligns with the header, and stays out 
 
 test('page headings, skip navigation, and profile dialogs support keyboard access', async ({ page }) => {
   const { requests } = await fixture(page, {}, { emptyDraft:true });
-  for (const path of ['/', '/gallery', drawingPath(id, drawing.prompt)]) {
+  for (const path of ['/untimed', '/untimed-gallery', drawingPath(id, drawing.prompt)]) {
     await page.goto(path);
     await expect(page.locator('#page-loader')).toBeHidden();
     const heading = page.getByRole('heading', { level:1 });
@@ -1095,7 +1142,7 @@ test('page headings, skip navigation, and profile dialogs support keyboard acces
 
 test('submission review has a name and returns keyboard focus after cancellation', async ({ page }) => {
   await fixture(page);
-  await page.goto('/');
+  await page.goto('/untimed');
   const save = page.locator('#review-drawing');
   await expect(save).toBeEnabled();
   await save.focus(); await page.keyboard.press('Enter');
@@ -1129,7 +1176,7 @@ test('ratings can be selected and submitted using the keyboard without drawing',
 test('gallery reload never requests the editor or today, even when today is unavailable', async ({ page }) => {
   const { requests, errors } = await fixture(page, { '/api/today': route => route.fulfill({ status: 503, json: { error: 'offline' } }) });
   for (let pass = 0; pass < 2; pass++) {
-    if (pass) await page.reload(); else await page.goto('/gallery');
+    if (pass) await page.reload(); else await page.goto('/untimed-gallery');
     await expect(page.locator('.prompt-card')).toHaveCount(1);
     await expect(page.locator('canvas,.studio,.submit-bar')).toHaveCount(0);
   }
@@ -1138,10 +1185,10 @@ test('gallery reload never requests the editor or today, even when today is unav
   expect(errors).toEqual([]);
 });
 
-test('completed home displays the submission without fetching editor assets', async ({ page }) => {
+test('completed untimed page displays the submission without fetching editor assets', async ({ page }) => {
   const { requests, errors } = await fixture(page, {
     '/api/today': route => route.fulfill({ json: { ...today, submission: drawing } }),
-    '/':async route=>{
+    '/untimed':async route=>{
       let status,headers,body;
       await handlePublicPage({method:'GET'},{writeHead(code,values){status=code;headers=values;},end(value){body=value;}},new URL(route.request().url()),{
         origin:'http://sketchlet.test',announcements:async()=>[{id,title:'Make yourself at home',description:'Keep your drawings together.',body:'Hello',published_at:'2026-10-13T12:00:00Z'}],
@@ -1149,7 +1196,7 @@ test('completed home displays the submission without fetching editor assets', as
       await route.fulfill({status,headers,body});
     },
   });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('.finished-drawing')).toBeVisible();
   await expect(page.locator('.completed-home-content .home-highlights')).toBeVisible();
   await expect(page.locator('.completed-home-content .pretend-ad')).toBeVisible();
@@ -1168,11 +1215,11 @@ test('completed home displays the submission without fetching editor assets', as
   expect(errors).toEqual([]);
 });
 
-test('home waits for status, then mounts working normal and full-screen tools', async ({ page }) => {
+test('untimed page waits for status, then mounts working normal and full-screen tools', async ({ page }) => {
   let release;
   const status = new Promise(resolve => { release = resolve; });
   const { requests, errors } = await fixture(page, { '/api/today': async route => { await status; await route.fulfill({ json: today }); } });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#page-content')).toContainText('loading');
   expectNoEditor(requests);
   release();
@@ -1191,7 +1238,7 @@ test('home waits for status, then mounts working normal and full-screen tools', 
 test('line preview and connected fill survive undo, redo and draft reload', async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   await page.locator('.focus-launch').click();
   const canvas = page.locator('#canvas');
@@ -1240,7 +1287,7 @@ test('line preview and connected fill survive undo, redo and draft reload', asyn
 test('tool choices and background history stay synchronized across desktop and full screen', async ({ page }) => {
   const { errors } = await fixture(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   await page.locator('#brush-shape').selectOption('rough');
   await page.locator('#brush-style').selectOption('pencil');
@@ -1295,7 +1342,7 @@ test('tool choices and background history stay synchronized across desktop and f
 
 test('coalesced drawing measures canvas once per event after layout changes', async ({ page }) => {
   const { errors } = await fixture(page);
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   const canvas = page.locator('#canvas');
   for (const width of [390, 760]) {
@@ -1333,7 +1380,7 @@ test('coalesced drawing measures canvas once per event after layout changes', as
 test('mobile color menus keep close accessible while scrolling the complete palette', async ({ page }) => {
   const {errors}=await fixture(page);
   await page.setViewportSize({width:320,height:650});
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   for (const fullScreen of [false,true]) {
     if(fullScreen)await page.locator('.focus-launch').click();
@@ -1358,7 +1405,7 @@ test('mobile color menus keep close accessible while scrolling the complete pale
 test('freehand drawing includes a release position without a preceding move', async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({width:320,height:650});
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   const canvas=page.locator('#canvas');
   await canvas.evaluate(element=>element.addEventListener('pointerdown',event=>{element.testPointerId=event.pointerId;},{once:true}));
@@ -1380,7 +1427,7 @@ test('320 by 650 touch workspace fits controls and draws upward from the extra s
   test.skip(!isMobile, 'requires touch input');
   await fixture(page);
   await page.setViewportSize({ width:320, height:650 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   const normalTools = await page.locator('.mobile-sketch-tools').boundingBox();
   expect(normalTools.y + normalTools.height).toBeLessThanOrEqual(650);
@@ -1402,7 +1449,7 @@ test('320 by 650 touch workspace fits controls and draws upward from the extra s
 test('drawing controls preserve their surfaces and accessible color menus across layouts', async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width:1280, height:900 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   const expectDropdown = async (control, height) => {
     await expect(control).toBeVisible();
@@ -1480,7 +1527,7 @@ test('drawing controls preserve their surfaces and accessible color menus across
 test('cursor shapes retain hollow centers and contrasting drawing and erase outlines', async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width:1280, height:900 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   for (const tool of ['brush', 'eraser']) for (const shape of ['circle', 'square', 'rough']) {
     await page.locator('#' + tool).click();
@@ -1519,7 +1566,7 @@ test('cursor shapes retain hollow centers and contrasting drawing and erase outl
 test('landscape full-screen cutoff preserves the drawing, undo, and normal scrolling', async ({ page }) => {
   const { errors } = await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.locator('#review-drawing')).toBeEnabled();
   await page.locator('.focus-launch').click();
   const canvas = page.locator('#canvas');
@@ -1556,7 +1603,7 @@ test('expired login offers an intentional welcome and explicit guest continuatio
   const { errors } = await fixture(page, {}, { emptyDraft:true });
   await page.goto('/info');
   await page.evaluate(() => localStorage.setItem('sketchlet.account-session','1'));
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.getByRole('heading', { name:'welcome back', exact:true })).toBeVisible();
   await expect(page.getByRole('link', { name:'sign in again', exact:true })).toHaveAttribute('href','/profile');
   await expect(page.locator('#retry-page')).toHaveCount(0);
@@ -1570,7 +1617,7 @@ test('expired login offers an intentional welcome and explicit guest continuatio
 
 test('status failure leaves a retry action and no editor', async ({ page }) => {
   const { requests, errors } = await fixture(page, { '/api/today': route => route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } }) });
-  await page.goto('/');
+  await page.goto('/untimed');
   await expect(page.getByRole('button', { name: 'try again' })).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(0);
   expectNoEditor(requests);
@@ -1717,10 +1764,10 @@ test('leaving a delayed gallery view prevents stale content from replacing the n
     await pending;
     await route.fulfill({ json: [drawing] }).catch(() => {});
   } });
-  await page.goto('/gallery');
+  await page.goto('/untimed-gallery');
   await page.locator('.prompt-card').click();
   await expect(page.locator('#page-content')).toContainText('loading');
-  await page.locator('#open-archive').click();
+  await page.getByRole('navigation',{name:'gallery navigation'}).getByRole('link',{name:'untimed drawings',exact:true}).click();
   await expect(page.locator('.prompt-card')).toHaveCount(1);
   release();
   await page.goBack();

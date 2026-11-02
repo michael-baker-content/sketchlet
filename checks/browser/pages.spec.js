@@ -51,6 +51,7 @@ async function fixture(page, overrides = {}, { emptyDraft = false } = {}) {
       '/api/archive': [{ date: drawing.date, prompt: drawing.prompt, count: 1, image: drawing.image }],
       '/api/highlights': [],
       '/api/timed/gallery': {entries:[],next:null},
+      '/api/timed/today': {date:today.date,entries:[]},
       '/api/gallery': [drawing],
       ['/api/drawings/' + id]: drawing,
       '/api/profile': { displayName: 'tester' },
@@ -118,6 +119,22 @@ test('gallery hub separates timed trios from untimed entries and localizes previ
   await expect(page.locator('#untimed-gallery-previews > a')).toHaveCount(1);
   await expect(page.getByRole('link',{name:'explore timed trios',exact:true})).toBeVisible();
   expect(requests).not.toContain('/api/today');expectNoEditor(requests);expect(errors).toEqual([]);
+});
+
+test('recent pages fit narrow and standard phone widths without horizontal scrolling',async({page})=>{
+  const {errors}=await fixture(page);
+  for(const width of [320,390]) {
+    await page.setViewportSize({width,height:width===320?650:844});
+    for(const path of ['/','/draw','/gallery','/untimed-gallery','/timed-gallery','/timed','/untimed','/free-draw']) {
+      await page.goto(path);await expect(page.locator('#page-loader')).toBeHidden();
+      await expect(page.locator('.site-header')).toBeVisible();
+      await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),{message:`${path} at ${width}px`}).toBeLessThanOrEqual(1);
+      const header=await page.locator('.site-header').boundingBox();
+      const navigation=await page.getByRole('navigation',{name:'main navigation'}).boundingBox();
+      expect(navigation.y+navigation.height).toBeLessThanOrEqual(header.y+header.height+1);
+    }
+  }
+  expect(errors).toEqual([]);
 });
 
 test('free draw saves separately and restores without API requests', async ({page}) => {
@@ -1335,7 +1352,7 @@ test('tool choices and background history stay synchronized across desktop and f
   await expect(page.locator('[data-focus="size"]')).toHaveValue('5');
   await page.locator('.focus-close').click();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.locator('#palette').locator('..').locator('summary')).toHaveAttribute('aria-label', 'color: navy');
+  await expect(page.locator('#palette').locator('..').locator('summary')).toHaveAttribute('aria-label', 'foreground: navy');
   await expect(page.locator('#background-palette').locator('..').locator('summary')).toHaveAttribute('aria-label', 'background: cream');
   expect(errors).toEqual([]);
 });
@@ -1423,7 +1440,7 @@ test('freehand drawing includes a release position without a preceding move', as
   expect(await canvas.evaluate(c=>Array.from(c.getContext('2d').getImageData(850,600,1,1).data))).toEqual([255,255,255,255]);
 });
 
-test('320 by 650 touch workspace fits controls and draws upward from the extra strip', async ({ page, isMobile }) => {
+test('320 by 650 touch workspace fits controls and draws directly under its contact guide', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'requires touch input');
   await fixture(page);
   await page.setViewportSize({ width:320, height:650 });
@@ -1435,13 +1452,27 @@ test('320 by 650 touch workspace fits controls and draws upward from the extra s
   const tools = await page.locator('.drawing-focus .focus-tools').boundingBox();
   expect(tools.y + tools.height).toBeLessThanOrEqual(650);
   const canvas = page.locator('#canvas'), bounds = await canvas.boundingBox();
-  const strip = await page.locator('.touch-drawing-strip').boundingBox();
-  expect(strip.height).toBe(24);
-  const contactX = bounds.x + bounds.width / 2, contactY = strip.y + 12;
-  await page.touchscreen.tap(contactX, contactY);
-  const targetY = Math.round((contactY - 24 - bounds.y) / bounds.height * 1200);
+  await expect(page.locator('.touch-drawing-strip')).toHaveCount(0);
+  const contactX = bounds.x + bounds.width / 2, contactY = bounds.y + bounds.height - 8;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:contactX, y:contactY }] });
+  const cursor = page.locator('.eraser-cursor');
+  await expect(cursor).toBeVisible();
+  const guide = await cursor.boundingBox();
+  expect(Math.abs(guide.x + guide.width / 2 - contactX)).toBeLessThan(1);
+  expect(Math.abs(guide.y + guide.height / 2 - contactY)).toBeLessThan(1);
+  await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+  await expect(cursor).toBeHidden();
+  const targetY = Math.round((contactY - bounds.y) / bounds.height * 1200);
   const pixel = await canvas.evaluate((c,y) => Array.from(c.getContext('2d').getImageData(600,y,1,1).data), targetY);
   expect(pixel).toEqual([52,48,68,255]);
+  const oldOffsetY = Math.round((contactY - 24 - bounds.y) / bounds.height * 1200);
+  expect(await canvas.evaluate((c,y) => Array.from(c.getContext('2d').getImageData(600,y,1,1).data), oldOffsetY)).toEqual([255,255,255,255]);
+  await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:contactX, y:bounds.y + bounds.height / 2 }] });
+  await expect(cursor).toBeVisible();
+  await touch.send('Input.dispatchTouchEvent', { type:'touchCancel', touchPoints:[] });
+  await expect(cursor).toBeHidden();
+  await touch.detach();
   await expect(page.locator('#undo')).toBeEnabled();
   expect(await page.locator('.drawing-focus').evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
 });
@@ -1462,6 +1493,17 @@ test('drawing controls preserve their surfaces and accessible color menus across
   };
   await expectDropdown(page.locator('#brush-style'), 46);
   await expectDropdown(page.locator('#brush-shape'), 46);
+  const desktopMode=await page.locator('#brush-style').boundingBox();
+  const desktopShape=await page.locator('#brush-shape').boundingBox();
+  expect(desktopMode.x).toBeLessThan(desktopShape.x);
+  const desktopSize=await page.locator('.desktop-ink-row .size-control').boundingBox();
+  const desktopColors=await page.locator('.desktop-ink-row .color-picker summary').all();
+  expect(desktopColors).toHaveLength(2);
+  for(const color of desktopColors) {
+    const bounds=await color.boundingBox();
+    expect(bounds.width).toBe(44);expect(Math.abs(bounds.y-desktopSize.y)).toBeLessThan(1);
+    expect(desktopSize.x+desktopSize.width).toBeLessThanOrEqual(bounds.x);
+  }
   for (const paletteId of ['palette', 'background-palette']) {
     const picker = page.locator('.color-picker').filter({ has:page.locator(`#${paletteId}`) });
     const summary = picker.locator('summary');
@@ -1483,6 +1525,9 @@ test('drawing controls preserve their surfaces and accessible color menus across
     for (const name of ['tool', 'shape', 'style']) {
       await expectDropdown(container.locator(`[data-focus="${name}"]`), 44);
     }
+    const mode=await container.locator('[data-focus="style"]').boundingBox();
+    const shape=await container.locator('[data-focus="shape"]').boundingBox();
+    expect(mode.x).toBeLessThan(shape.x);
     const slider = container.getByRole('slider', { name:'brush size', exact:true });
     await expect(slider).toBeVisible();
     await expect(slider).toBeEnabled();
@@ -1496,6 +1541,13 @@ test('drawing controls preserve their surfaces and accessible color menus across
     const sizeBounds = await sizeControl.boundingBox();
     expect(sizeBounds.x).toBeGreaterThanOrEqual(0);
     expect(sizeBounds.x + sizeBounds.width).toBeLessThanOrEqual(320);
+    const foreground=await container.locator('[data-color-menu="color"]').boundingBox();
+    const background=await container.locator('[data-color-menu="background"]').boundingBox();
+    expect(sizeBounds.width).toBeGreaterThan(foreground.width*2);
+    expect(Math.abs(foreground.y-sizeBounds.y)).toBeLessThan(1);
+    expect(Math.abs(background.y-sizeBounds.y)).toBeLessThan(1);
+    expect(sizeBounds.x+sizeBounds.width).toBeLessThanOrEqual(foreground.x);
+    expect(foreground.x+foreground.width).toBeLessThanOrEqual(background.x);
     await slider.fill('19');
     await slider.focus();
     await slider.press('ArrowRight');
@@ -1556,10 +1608,10 @@ test('cursor shapes retain hollow centers and contrasting drawing and erase outl
     const halo = await cursor.evaluate(el => {
       el.dataset.input = 'touch';
       const style = getComputedStyle(el, '::after');
-      const result = { color:style.borderTopColor, width:style.width, fill:style.backgroundColor };
+      const result = { color:style.borderTopColor, width:style.width, fill:style.backgroundColor, border:style.borderTopStyle, opacity:style.opacity };
       el.dataset.input = 'mouse'; return result;
     });
-    expect(halo).toEqual({ color, width:'20px', fill:'rgba(0, 0, 0, 0)' });
+    expect(halo).toEqual({ color, width:'52px', fill:'rgba(0, 0, 0, 0)', border:'dashed', opacity:'0.65' });
   }
 });
 

@@ -18,14 +18,13 @@ test('extended strokes retain outside coordinates across sampling and draft rest
   assert.equal(validDocument(document),false);
 });
 
-test('finger targets sit 24 screen pixels above contact; pen and mouse stay direct', () => {
+test('finger, pen and mouse marks all land directly on contact, including coalesced samples', () => {
   const rect = { left:0, top:0, width:300, height:300 };
-  for (const pointerType of ['mouse','pen']) assert.deepEqual(canvasPoint({ clientX:150, clientY:300, pointerType },rect,1200), [600,1200]);
-  assert.deepEqual(canvasPoint({ clientX:150, clientY:300, pointerType:'touch' },rect,1200), [600,1104]);
+  for (const pointerType of ['mouse','pen','touch']) assert.deepEqual(canvasPoint({ clientX:150, clientY:300, pointerType },rect,1200), [600,1200]);
   assert.deepEqual(canvasPoint({ clientX:150, clientY:324, pointerType:'touch' },rect,1200), [600,1200]);
   const points = [[600,1000]];
   appendPointerSamples(points, { pointerType:'touch', getCoalescedEvents:() => [{clientX:150,clientY:300}] },rect,1200);
-  assert.deepEqual(points.at(-1),[600,1104]);
+  assert.deepEqual(points.at(-1),[600,1200]);
 });
 
 test('pointer coordinates follow current canvas position and dimensions', () => {

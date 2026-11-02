@@ -94,19 +94,21 @@ async function finishRound() {
   if(saveError)report(new Error(session.phase==='complete' ? 'could not save this trio on your device. Keep this page open and download your card.' : 'could not save this round on your device. Keep this page open and free some storage before continuing.'));
 }
 function shareControls(target,data) {
-  button('download card',() => downloadTimedCard(data),target);
-  button('share image',() => shareTimedCard(data),target);
+  const actions=element('div',null,'timed-review-actions');target.append(actions);
+  button('download card',() => downloadTimedCard(data),actions);
+  button('share image',() => shareTimedCard(data),actions);
   if(data.published) {
-    const link=element('a','open drawing link','web-button site-button');link.href=data.url;target.append(link);
-    button('copy link',async()=>{ await navigator.clipboard.writeText(new URL(data.url,location.origin).href);notice.textContent='link copied'; },target);
+    const link=element('a','open drawing link','web-button site-button');link.href=data.url;actions.append(link);
+    button('copy link',async()=>{ await navigator.clipboard.writeText(new URL(data.url,location.origin).href);notice.textContent='link copied'; },actions);
   }
+  return actions;
 }
 function renderSession() {
   content.replaceChildren(); notice.textContent=''; showClock();
   if(session.phase==='complete') {
     title.textContent='your three little drawings';
     content.append(timedSequence(session.images,entry.prompts));
-    shareControls(content,{...entry,images:session.images});
+    const actions=shareControls(content,{...entry,images:session.images});
     if(!entry.published) button('publish to gallery',async()=>{
       if(!confirm('Publish all three drawings? They will be public and final.'))return;
       for(let i=0;i<3;i++) {
@@ -116,7 +118,7 @@ function renderSession() {
         await api(`/api/timed/entries/${entry.id}/round/${i}`,payload);
       }
       entry=await api(`/api/timed/entries/${entry.id}/publish`,{});renderSession();
-    });
+    },actions);
     return;
   }
   if(session.phase==='between') {

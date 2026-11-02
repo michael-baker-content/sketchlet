@@ -51,9 +51,9 @@ Choose **line** in drawing tools, drag to preview, and release to commit a solid
 
 Drawing and erasing follow your input without an added animation delay. The drawing workspace suppresses text selection and the canvas's long-press menu to keep gestures focused on drawing. Undo remembers up to 60 edits during the current session. **Ctrl/Cmd+Z** undoes; **Ctrl/Cmd+Shift+Z** redoes.
 
-Phones and tablets get compact dropdown tools and a brush-size slider with a live preview. Full-screen mode puts the drawing workspace in charge: no page scrolling, no header, and no submission buttons in the way. Close it to return to the normal page with your canvas and history intact. Desktop works too.
+Desktop, phone, tablet and full-screen controls share the same order: tools, drawing tools, then brush shape. A wide brush-size slider and its live preview sit beside compact foreground/background colors. Desktop uses draw/erase icon buttons and disclosure palettes; mobile and full-screen use dropdowns and palette dialogs. Color controls keep accessible names. Full-screen mode puts the drawing workspace in charge: no page scrolling, no header, and no submission buttons in the way. Close it to return to the normal page with your canvas and history intact.
 
-When drawing with a finger, the hollow cursor targets 24 screen pixels above your touch so you can see your mark. The narrow strip below the canvas lets you reach its bottom edge; it isn't part of your saved image. Mouse and stylus input stay directly under the pointer. Contrasting cursor outlines help on light and dark backgrounds.
+Finger, mouse, and stylus marks land directly at the contact point. While a finger is down, a subtle dashed halo surrounds it to help locate the touch; the guide disappears on release and is never included in saved images. Contrasting cursor outlines help on light and dark backgrounds.
 
 ## take a look around
 

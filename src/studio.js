@@ -4,19 +4,15 @@ import { fillRuns, drawFill } from './fill.js';
 import { openDraftDatabase, readDraft } from './draft-storage.js';
 import { createStrokeCache, createActivePencilCache, watchCanvasRecovery } from './canvas-cache.js';
 import { setCloseIcon } from './close-button.js';
-import { canvasPoint, appendPointerSamples, pointerPosition, TOUCH_OFFSET, DRAWING_MARGIN } from './pointer-input.js';
+import { canvasPoint, appendPointerSamples, pointerPosition, DRAWING_MARGIN } from './pointer-input.js';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#canvas');
 const drawingSurface = document.createElement('div');
 drawingSurface.className = 'drawing-surface';
-drawingSurface.style.setProperty('--touch-offset', `${TOUCH_OFFSET}px`);
 drawingSurface.style.setProperty('--drawing-margin', `${DRAWING_MARGIN}px`);
 $('#canvas-frame').before(drawingSurface);
 drawingSurface.append($('#canvas-frame'));
-const touchStrip = document.createElement('div');
-touchStrip.className = 'touch-drawing-strip'; touchStrip.setAttribute('aria-hidden', 'true');
-drawingSurface.append(touchStrip);
 const eventRects = new WeakMap();
 function inputRect(event) {
   if (!event) return canvas.getBoundingClientRect();
@@ -246,7 +242,8 @@ for (const background of [false, true]) {
     const selected = colorEntry(value);
     summary.querySelector('.selected-color-chip').style.background = value;
     summary.querySelector('.selected-color-name').textContent = selected.name.toLowerCase();
-    summary.setAttribute('aria-label', `${background ? 'background' : 'color'}: ${selected.name.toLowerCase()}`);
+    summary.setAttribute('aria-label', `${background ? 'background' : 'foreground'}: ${selected.name.toLowerCase()}`);
+    summary.title = `${background ? 'background' : 'foreground'}: ${selected.name.toLowerCase()}`;
   };
   palette.addEventListener('click', event => { if (!event.target.closest('button')) return; update(); picker.open = false; summary.focus(); });
   picker.addEventListener('toggle', () => { if (picker.open) for (const other of document.querySelectorAll('.color-picker')) if (other !== picker) other.open = false; });
@@ -280,7 +277,7 @@ const shapeSection = document.createElement('div');
 shapeSection.className = 'tool-section brush-shape-section';
 shapeSection.innerHTML = '<label class="brush-select-label">brush shape<select id="brush-shape"></select></label>';
 document.querySelector('.sizes').closest('.tool-section').after(styleSection);
-styleSection.before(shapeSection);
+styleSection.after(shapeSection);
 for (const [select, options] of [[$('#brush-shape'), BRUSH_SHAPES], [$('#brush-style'), DRAWING_TOOLS]]) {
   for (const value of options) select.add(new Option(value, value));
 }
@@ -296,6 +293,22 @@ function selectSize(next) {
 }
 document.querySelector('.sizes').innerHTML = sizeControl();
 $('#brush-size').oninput = event => selectSize(Number(event.target.value));
+// Keep desktop controls in the same functional order as the shared compact
+// layout, while retaining the existing buttons, palettes and state handlers.
+const desktopOptions=document.createElement('div');desktopOptions.className='desktop-tool-options';
+const desktopInk=document.createElement('div');desktopInk.className='desktop-ink-row';
+desktopOptions.append($('#brush').closest('.tool-section'),styleSection,shapeSection);
+desktopInk.append($('.sizes').closest('.tool-section'),$('#palette').closest('.tool-section'),$('#background-palette').closest('.tool-section'));
+$('.toolbox').prepend(desktopOptions,desktopInk);
+for(const section of [...desktopOptions.querySelectorAll('.section-label'),...desktopInk.querySelectorAll('.section-label')]) {
+  for(const node of [...section.childNodes])if(node.nodeType===Node.TEXT_NODE)node.remove();
+}
+for(const id of ['brush','eraser']) {
+  const button=$('#'+id),label=document.createElement('span');label.className='desktop-tool-label';
+  for(const node of [...button.childNodes])if(node.nodeType===Node.TEXT_NODE)label.append(node);
+  button.append(label);
+  button.title = label.textContent.trim().toLowerCase();
+}
 $('#undo').onclick = () => { if (ready && !active && history.undo()) changed(); };
 $('#redo').onclick = () => { if (ready && !active && history.redo()) changed(); };
 $('#clear').onclick = () => { if (!ready || active || !history.document.strokes.length) return; history.commit({ ...history.document, strokes: [] }); changed(); toast('Fresh canvas. Undo brings your drawing back.'); };
@@ -481,11 +494,13 @@ focusView.innerHTML = `<div class="focus-info"><div class="focus-info-top"><p cl
   <div class="focus-canvas"></div>
   <div class="focus-tools" aria-label="drawing tools">
     <label>tools<select data-focus="tool"><option value="brush">draw</option><option value="eraser">erase</option></select></label>
-    <label>brush size${sizeControl(true)}</label>
-    <label>brush shape<select data-focus="shape"></select></label>
     <label>drawing tools<select data-focus="style"></select></label>
-    <label>color<select data-focus="color"></select></label>
-    <label>background<select data-focus="background"></select></label>
+    <label>brush shape<select data-focus="shape"></select></label>
+    <div class="focus-ink-row">
+      <label class="focus-size-label">brush size${sizeControl(true)}</label>
+      <div class="focus-color-control"><select data-focus="color" aria-label="foreground color"></select></div>
+      <div class="focus-color-control"><select data-focus="background" aria-label="background color"></select></div>
+    </div>
   </div>`;
 document.body.append(focusView);
 setCloseIcon(focusView.querySelector('.focus-close'));
@@ -554,7 +569,7 @@ for (const name of ['color', 'background']) {
   button.className = 'focus-color-menu';
   button.dataset.colorMenu = name;
   button.setAttribute('aria-haspopup', 'dialog');
-  button.innerHTML = '<span class="color-menu-swatch" aria-hidden="true"></span><span class="color-menu-value"></span><span aria-hidden="true">▾</span>';
+  button.innerHTML = '<span class="color-menu-swatch" aria-hidden="true"></span><span class="color-menu-value visually-hidden"></span>';
   select.after(button);
   button.onclick = () => {
     activeColorMenu = name;
@@ -562,7 +577,7 @@ for (const name of ['color', 'background']) {
     for (const entry of name === 'background' ? BACKGROUND_COLORS : COLORS) {
       options.append(options.querySelector(`[data-color="${entry.value}"]`));
     }
-    colorMenu.querySelector('h2').textContent = name;
+    colorMenu.querySelector('h2').textContent = name === 'color' ? 'foreground' : 'background';
     for (const option of colorMenu.querySelectorAll('.color-menu-option')) {
       option.setAttribute('aria-pressed', String(option.dataset.color === (name === 'background' ? history.document.background : color)));
     }
@@ -584,7 +599,8 @@ function syncFocusTools() {
     const button = sharedTools.querySelector(`[data-color-menu="${name}"]`);
     button.querySelector('.color-menu-swatch').style.backgroundColor = value;
     button.querySelector('.color-menu-value').textContent = label;
-    button.setAttribute('aria-label', `${name}: ${label}`);
+    button.setAttribute('aria-label', `${name === 'color' ? 'foreground' : 'background'}: ${label}`);
+    button.title = `${name === 'color' ? 'foreground' : 'background'}: ${label}`;
     button.disabled = !ready;
   }
   for (const select of sharedTools.querySelectorAll('select')) select.disabled = !ready;
@@ -665,10 +681,9 @@ function sizeFocusView() {
     - headerHeight
     - focusView.querySelector('.focus-tools').offsetHeight
     - parseFloat(layout.rowGap) * (sharedHeader ? 2 : 3);
-  const stripHeight = touchStrip.getBoundingClientRect().height;
-  const edge = Math.max(0, Math.min(420, area.clientWidth - 2, availableHeight - stripHeight - 2));
+  const edge = Math.max(0, Math.min(420, area.clientWidth - 2, availableHeight - 2));
   canvasFrame.style.width = `${edge}px`;
-  canvasFrame.style.height = `${edge + stripHeight}px`;
+  canvasFrame.style.height = `${edge}px`;
 }
 new ResizeObserver(sizeFocusView).observe(focusView.querySelector('.focus-canvas'));
 window.visualViewport?.addEventListener('resize', sizeFocusView);

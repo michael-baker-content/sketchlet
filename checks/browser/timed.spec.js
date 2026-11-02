@@ -86,10 +86,13 @@ test('timed game pauses, recovers, preserves round snapshots and publishes one t
   await page.locator('.timed-card-dialog [data-close]').click();
   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'publish to gallery',exact:true}).click();
   await expect(page.getByRole('link',{name:'open drawing link',exact:true})).toHaveAttribute('href',entry.url);
+  await expect(page.locator('.timed-review-actions > *')).toHaveCount(4);
+  expect(await page.getByRole('link',{name:'open drawing link',exact:true}).evaluate(link=>link.getClientRects().length)).toBe(1);
+  expect(await page.locator('.timed-review-actions').evaluate(row=>row.scrollWidth<=row.clientWidth)).toBe(true);
   expect(state.uploads).toHaveLength(3);expect(state.published).toBe(true);expect(errors).toEqual([]);
 });
 test('full-screen timer stays visible and a second tab cannot play the same session',async({page,context})=>{
-  const {state,errors}=await fixture(page);await page.goto(`${origin}/timed`);
+  const {state,errors}=await fixture(page);await page.setViewportSize({width:320,height:650});await page.goto(`${origin}/timed`);
   await page.getByRole('button',{name:'play today',exact:true}).click();await startOrResume(page);
   await expect(page.locator('.timed-clock')).toHaveCSS('font-size','36px');
   await expect(page.locator('.timed-clock-pencil')).toHaveCSS('animation-name','timed-pencil');
@@ -97,6 +100,10 @@ test('full-screen timer stays visible and a second tab cannot play the same sess
   await expect(page.locator('.timed-clock-pencil')).toHaveCSS('animation-name','none');
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('.focus-launch').click();await expect(page.locator('.drawing-focus .timed-clock')).toBeVisible();
+  expect(await page.locator('.drawing-focus').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth && dialog.scrollHeight<=dialog.clientHeight)).toBe(true);
+  const tools=await page.locator('.drawing-focus .focus-tools').boundingBox();
+  expect(tools.y+tools.height).toBeLessThanOrEqual(650);
+  expect((await page.locator('#canvas').boundingBox()).width).toBeGreaterThan(160);
   await page.locator('.drawing-focus').getByRole('button',{name:'pause',exact:true}).click();
   await expect(page.locator('.timed-clock-pencil')).toHaveCSS('animation-name','none');
   await page.locator('.drawing-focus .focus-close').click();await expect(page.locator('.studio .timed-clock')).toBeVisible();

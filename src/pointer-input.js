@@ -1,9 +1,8 @@
 // Coalesced samples share one event's layout snapshot. Do not cache it across
 // events: scrolling, resizing and moving the canvas into a dialog can relocate it.
-export const TOUCH_OFFSET = 24;
 export const DRAWING_MARGIN = 10;
 export function pointerPosition(event) {
-  return { x: event.clientX, y: event.clientY - (event.pointerType === 'touch' ? TOUCH_OFFSET : 0) };
+  return { x: event.clientX, y: event.clientY };
 }
 export function canvasPoint(event, rect, size, extended = false) {
   const position = pointerPosition(event);

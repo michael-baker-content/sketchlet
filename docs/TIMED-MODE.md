@@ -6,7 +6,7 @@ Home now features timed play. The top-nav **draw** link opens `/draw`, with time
 
 Each Eastern prompt date has one authored three-stage prompt: a subject, an action, and an additional condition. The initial calendar contains 14 curated trios in a deterministic rotation in `src/timed-game.js`. Expand this calendar by appending authored trios; the shared `sketchlet_timed_prompts` row preserves each started day's expansions for everyone across later calendar updates. Entries also retain their prompt snapshots.
 
-Players have three minutes per round. Between rounds they see the previous image and next prompt, choose to continue the existing document or start blank, then explicitly start. Continuing retains editable strokes and the background but begins a new undo history on reload. Earlier round images are immutable snapshots. At zero, the active stroke is finished at its last accepted sample and drawing locks before a short completion animation. Reduced motion skips the animation. Older unfinished two-minute drafts receive the extra minute once when reopened, preserving time already spent; completed snapshots remain final.
+Players have three minutes per round. The white flag beside the timer finishes the current round early, saving its snapshot and moving to the between-round or final review without the timeout animation. Between rounds players choose to continue the existing document or start blank, then explicitly start. Continuing retains editable strokes and the background but begins a new undo history on reload. Earlier round images are immutable snapshots. At zero, the active stroke finishes at its last accepted sample and drawing locks before a short completion animation; reduced motion skips it. Older unfinished two-minute drafts receive the extra minute once when reopened, preserving time already spent; completed snapshots remain final.
 
 The countdown uses monotonic elapsed time rather than counting interval callbacks. It pauses manually, when hidden, on window blur and when leaving. Returning and reloading require explicit resume. The active document, completed PNGs, round, phase and remaining time are saved together in IndexedDB after document edits and once per second while running. Abrupt browser/device termination can lose up to the latest checkpoint and an unfinished stroke, as browser shutdown cannot guarantee asynchronous writes. Web Locks prevent simultaneous play of one session in multiple tabs; unsupported browsers cannot start a timed game. Draft storage is required for starting.
 
@@ -24,16 +24,18 @@ Homepage gallery previews omit usernames and retain abbreviated image captions. 
 
 ## Scope boundaries
 
-Timed entries have their own table and do not appear in daily ratings, personal-gallery queries, streaks, or account-linking conflict reviews. Guest-to-account transfers apply to untimed drawings only. Visitors can report a published trio from its expanded view. Reports join the shared admin queue, and the timed trios filter lets an administrator review all three images and hide or restore the entry. Hiding removes the trio from public listings, links, and image endpoints while keeping the daily submission and audit history. It cannot recall images already downloaded or shared outside the site.
+Timed entries have their own table and do not appear in daily ratings, personal-gallery queries, streaks, or account-linking conflict reviews. Guest-to-account transfers apply to untimed drawings only. Visitors can report a published trio from its expanded view. Reports join the shared admin queue, and the timed trios filter lets an administrator review all three images and hide or restore the entry. Hiding removes the trio from public listings, links, and image endpoints while keeping the daily submission and audit history. It cannot recall downloaded or externally shared images.
+
+Visibility and report status are independent: hide/restore preserves open or resolved reports; resolving neither hides nor restores a trio. Admin feedback states **saved. report status unchanged.** for visibility changes and **report resolved.** for resolution. See [admin verification](ADMIN.md#verify-the-update) for public-path checks and the focused mocked regression.
 
 ## Release checks (run by Michael)
 
-No checks or migration were run by the agent.
+Michael runs commands, tests, builds, migrations, and servers. This reusable checklist is not a statement of completed verification. The [security checkpoint](releases/2026-12-03-security-validation.md) records dated evidence; the [handoff](NEXT-SESSION.md) distinguishes subsequent reports from open questions.
 
 1. `npm run check`
 2. `npm run test:browser`
 3. `npm run build`
-4. Apply `npm run db:migrate` to the intended development/preview database before exercising the new API. This includes `015_timed_game.sql`; do not point it at production without reviewing the migration.
+4. Before real API checks, use the migration owner to apply the full ordered set to the intended isolated development/preview database, including `015_timed_game.sql` and `016_timed_moderation.sql`. Run the app with that environment's runtime login and separate storage. See [deployment instructions](DEPLOYMENT.md#separate-runtime-and-migration-database-roles) for connection selection. Production migrations are a separate release step; fixtures are test-only.
 
 Manual review on a phone and tablet:
 
@@ -41,6 +43,7 @@ Manual review on a phone and tablet:
 - Pause mid-stroke; switch apps, return, refresh, and close/reopen. Confirm explicit resume and preserved remaining time.
 - Open the same daily session in two tabs; confirm the second cannot draw.
 - Let time run out mid-stroke, including line previews and full-screen mode. Confirm no undo, fill, clear or drawing after expiry.
+- Finish each round early with the white flag; confirm one snapshot per round, the next screen, and no timeout animation.
 - Inspect normal and full-screen timer visibility at 320×650 and on portrait tablets. Check keyboard focus, one completion announcement and reduced motion.
 - Finish a prior-date session after Eastern midnight and start the new day's game independently.
 - Download and share the card; publish with an interrupted round-upload request, retry, and verify all three images retain their order.

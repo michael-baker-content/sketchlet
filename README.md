@@ -31,7 +31,9 @@ The separate **three little drawings** game at `/timed` offers three three-minut
 
 Its unfinished session saves on this device and can be finished after midnight, attached to the original prompt date. Each started day has the same stored prompt progression for everyone. Timed participation remains separate from untimed submissions and streaks.
 
-The square 1200×1200 share card arranges the three images in reading order, with abbreviated captions and a fourth quadrant for creator, date and branding. Public trio links use a readable prompt slug and full compact identifier; link previews use the shared wordmark.
+The square 1200x1200 share card arranges the three images in reading order, with abbreviated captions and a fourth quadrant for creator, date and branding. Public trio links use a readable prompt slug and full compact identifier; link previews use the shared wordmark.
+
+Visitors can report a published trio from its expanded view. Admin review shows all three images and supports hide/restore. Visibility and report status are separate: hiding or restoring does not resolve a report, and resolving does not change visibility. See [admin review and verification](docs/ADMIN.md).
 
 ## inside the pencil case
 
@@ -131,7 +133,7 @@ Sketchlet is an early version. Optional accounts, reviewed guest-drawing transfe
 
 The `/admin` page supports owner-only GitHub sign-in, submission and report review, reversible drawing removal, display-name clearing, and an activity log. Visitors can report drawings without logging in. Hidden drawings remain that day's submission and cannot be replaced. Guest restrictions, prompt management, and email alerts are still planned.
 
-Untimed gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five untimed drawings; your personal gallery loads in pages of 24. The timed gallery loads 24 entries at a time and merges them into date/prompt groups. Timed ratings, profile-gallery integration, guest-work transfers and admin moderation remain future work.
+Untimed gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five untimed drawings; your personal gallery loads in pages of 24. The timed gallery loads 24 entries at a time and merges them into date/prompt groups. Timed reporting and admin moderation are implemented; timed ratings, profile-gallery integration, and guest-work transfers remain future work.
 
 ## keeping the pencils sharp
 
@@ -146,6 +148,8 @@ The shared footer links to About, Privacy, and Community & Terms. These are visi
 The footer also links to a standalone Contact page connected to Formspree. Successful submissions show an inline thank-you message and a return-home link; errors preserve the message. A hosted fallback supports spam challenges and visitors without JavaScript. See [contact setup and delivery checks](docs/CONTACT.md). It requires no new dependency or database table.
 
 Maintenance uses Node.js 22.20 or newer. Local credentials belong in `.env.local`; `.env.example` lists the required settings.
+
+Use the restricted runtime database login for the app and a separate owner connection for migrations. See [runtime and migration roles](docs/DEPLOYMENT.md#separate-runtime-and-migration-database-roles). Source documentation describes implementation, not proof that a particular deployment or external setting has been verified. The [security validation checkpoint](docs/releases/2026-12-03-security-validation.md) records dated results and their limits; [NEXT-SESSION.md](docs/NEXT-SESSION.md) distinguishes later reports from open questions.
 
 | command | purpose |
 | --- | --- |

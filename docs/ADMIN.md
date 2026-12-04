@@ -4,13 +4,15 @@ The separate `/admin` page provides GitHub sign-in restricted to one account, su
 
 Choose **reports** to review open or resolved reports, or **submissions** to browse all/public/hidden drawings. Lists load in pages of 24 as collapsed text rows showing the prompt, date, creator, visibility, and report category/status or count. Expand a row to load its image, read additional details, and access **review drawing**. Rows support keyboard expansion and images are not requested until expanded. Review a drawing to hide it, restore it, clear its creator's display name, or resolve an individual report. Hiding requires a standard reason shown to the creator; notes remain private in the activity log. Report explanations and creator names are displayed as text.
 
-Hiding a drawing does not resolve its reports automatically. Resolving a report does not change visibility. Name clearing applies across that creator's drawings and permits them to choose a new name; it is not a name-change restriction. Clearing the visitor's browser data can reset their guest identity, so neither duplicate prevention nor future guest restrictions should be described as account-level enforcement.
+Choose **timed trios** to browse all/public/hidden published trios. Timed reports join the shared report queue. **Review trio** loads all three round images and offers hide/restore; display-name clearing is available through untimed review, not the trio dialog.
+
+Hiding or restoring leaves report status unchanged. Resolving a report leaves visibility unchanged. These rules also apply when reviewing resolved reports. The dialog explains the distinction before applying an action: visibility/name changes report **saved. report status unchanged.**, while resolution reports **report resolved.** Name clearing applies across that creator's drawings and permits them to choose a new name. Clearing browser data can reset a guest identity, so guest limits are not account-level enforcement.
 
 ## Set up sign-in
 
 The owner runs the commands and configures credentials. No additional npm packages are required.
 
-1. Run `npm run db:migrate` to apply `db/004_admin_foundation.sql` and `db/005_moderation.sql`. The migrations create OAuth challenges, admin sessions, action history, drawing moderation, reports, and a shared public-drawings view. Run this **even if sign-in already works**, before restarting/deploying the new code. Existing drawings stay public, and no drawings or votes are deleted.
+1. Using the migration owner connection, run `npm run db:migrate` against the intended database to apply the full ordered migration set before deploying code that requires it. Admin foundations use `004_admin_foundation.sql` and `005_moderation.sql`; timed review also requires `015_timed_game.sql` and `016_timed_moderation.sql`. The updated linking function in migration 009 must also be replaced, so applying only 016 is insufficient. See [deployment instructions](DEPLOYMENT.md#separate-runtime-and-migration-database-roles) for connection selection and owner/runtime separation. Successful sign-in alone does not establish schema readiness.
 2. Register a **dedicated GitHub OAuth app** under GitHub Settings → Developer settings → OAuth Apps. Do not reuse an app that has repository permissions. This integration requests no additional scopes and only reads the signed-in account's public identity.
 3. For production, use `https://sketchlet.app` as the homepage URL and `https://sketchlet.app/api/admin/callback` as the authorization callback URL. Update these in the production GitHub app when switching domains; keep the local app on localhost.
 4. Set the following variables in Vercel's **Production** environment. Keep the client secret out of Git and chat.
@@ -36,7 +38,9 @@ npm run test:browser
 npm run build
 ```
 
-Automated tests mock GitHub and database/storage calls; they never sign in to GitHub or write to Neon. Browser tests use the real interface with mocked API replies. They cover authorization, input validation, public visibility query boundaries, owner notices, reporting, and review interactions. They do not replace a real database/storage smoke test:
+Admin handler tests mock GitHub and database/storage calls. Browser tests use the real interface with mocked API replies and do not contact GitHub or Neon. The wider `npm run check` suite includes optional database integration tests: when `SKETCHLET_TEST_DATABASE_URL` is set, those create/write/drop random schemas on that explicitly configured disposable database. Owner-connected integration tests are not restricted-role permission proof. Use [runtime-role-check.sql](../scripts/runtime-role-check.sql) through the actual runtime login on an isolated test branch for that separate check. Never run fixtures or permission-probing scripts against Production.
+
+For focused mocked browser checks, run `npm run test:browser -- --grep "admin review"`. The untimed and timed scenarios run on desktop and phone. They cover three timed review images, independent visibility/report actions, CSRF headers, and moderation of resolved reports. Mocked results do not establish real SQL permissions or public access behavior. Use an isolated database and storage environment for the real workflow below:
 
 - Open `/admin` and sign in with the authorized account. Confirm the account name and a sign-in activity entry.
 - Sign out, then reload. Activity must no longer be accessible. `/api/admin/activity` without an admin session must return 401.
@@ -46,11 +50,13 @@ Automated tests mock GitHub and database/storage calls; they never sign in to Gi
 - Hide that drawing with a reason and private note. In another browser, verify it disappears from its prompt gallery, archive cover selection, and rating queue. Its shared page and direct `/api/drawings/ID/image` URL should return unavailable/404.
 - In its creator's browser, home (if today's submission) and profile history should show a removal notice without artwork or sharing controls. There must be no replacement canvas for that day. Private notes must never appear there.
 - Restore the drawing and confirm public access returns. Resolve its report separately. Check the audit details include the action, previous/new state, and private note.
-- Clear a test display name and confirm it disappears from all that creator's public drawings. The creator can enter a new name.
+- Clear a test display name and confirm it disappears from that creator's public drawings. The creator can enter a new name.
+- Publish and report a test trio. Review all three images, hide it, and check the gallery, direct `/t/...` page, legacy `/timed-gallery?entry=ID` page, entry API, and all three `/api/timed/entries/ID/image/N` endpoints. Hidden entries must not accept round uploads, publication, or reports. Check that server-rendered metadata reveals no creator/prompt details while authenticated admin image review still works.
+- Restore the trio and confirm public images return while its report stays open. Hide again and resolve while hidden; resolution must not restore it. Review that resolved report and restore without reopening it. Check the separate audit actions. This is a checklist, not a claim of completed checks on every deployment.
 
 Public drawing image responses and drawing-page metadata now use `no-store`, so new requests recheck visibility. Already-open pages, images cached under the previous release, externally cached social previews, downloaded images, and previously generated share cards cannot be retroactively erased. Private objects remain in storage for reversible review; admin image requests independently require a valid admin session.
 
-Reports allow seven categories and up to 1,000 characters of optional explanation. The database enforces one report per guest/drawing, including resolved reports. Additional limits allow five report attempts per guest and ten per network address per minute, alongside the existing general request limits. Reports alone never remove content. Report rows and audit history are retained; no automatic cleanup or email notifications are included yet.
+Reports allow seven categories and up to 1,000 characters of optional explanation. The database enforces one report per reporter identity and target (untimed drawing or timed trio), including resolved reports. Shared limits allow five report attempts per guest/account identity and ten per network address per minute, alongside general request limits. Reports alone never remove content. Reports and audit history are retained; automatic cleanup and email notifications remain future work.
 
 ## Security and sessions
 
@@ -70,6 +76,6 @@ Reports allow seven categories and up to 1,000 characters of optional explanatio
 
 Hidden drawings are excluded from public galleries, rating queues, public shared pages, and image delivery. Owners see a removal message and reason; removal never grants a replacement drawing for that day. Public visitors see a neutral unavailable message. Drawings remain immediately public until a future approval workflow is deliberately enabled. The reserved `pending` state is non-public, but no pre-publication approval workflow is exposed yet.
 
-Optional public accounts are separate future work. Admin permission must never follow automatically from an ordinary successful sign-in. Linking a public account to existing guest drawings and votes needs its own verified flow; this admin foundation deliberately leaves guest ownership unchanged. GitHub can remain an admin provider even if public accounts later use different providers.
+Optional public accounts and reviewed untimed guest-work linking are implemented through Clerk; see [ACCOUNTS.md](ACCOUNTS.md). Ordinary sign-in never grants admin permission. Admin uses its separate GitHub identity check and does not itself link or change guest ownership. Timed guest-work transfer remains outside the current linking implementation.
 
 Provider reference: [GitHub OAuth web application flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).

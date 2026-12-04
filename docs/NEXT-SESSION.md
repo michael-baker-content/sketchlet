@@ -1,6 +1,15 @@
 # Sketchlet session handoff — December 4, 2026
 
-Read this first, then `docs/releases/2026-12-03-security-validation.md` for detailed evidence. No credentials belong in these files or chat.
+Read this first, then `docs/releases/2026-12-03-security-validation.md` for dated evidence. Undocumented work must not be treated as work that was not done. No credentials belong in these files or chat.
+
+## Latest continuation: moderation feedback
+
+- Michael committed the handoff as `ec1f1c2`, later committed the moderation feedback/test change as `efd55af`, and reported pushing `main`. His subsequent Git status showed `main...origin/main` with only the retrospective and presentations untracked.
+- Current source explains visibility versus report resolution before an action and says `saved. report status unchanged.` after visibility/name changes. The timed regression covers three review images, hide/restore without resolving, resolution without restoring, and later moderation of a resolved report.
+- Michael ran `npm run test:browser -- --grep "admin review"`: four tests passed (untimed/timed, desktop/phone), using mocked APIs without database credentials. This is targeted UI evidence, not permission or Production-access verification.
+- The push of `efd55af` is reported; its Vercel deployment result and live wording have not been checked in this continuation. The last explicitly confirmed Ready/Current Production commit in the original rollout record remains `3de9a96`.
+- The case-study draft records Michael's recollection that later live checks and owner rotation were completed. The original handoff lacks contemporaneous confirmation. Ask for clarification before treating current status as complete or incomplete; do not restart Production work based on stale notes.
+- Retrospective/presentation work is separate and must be preserved. This documentation cleanup changes tracked documentation only.
 
 ## Working preferences
 
@@ -11,7 +20,7 @@ Read this first, then `docs/releases/2026-12-03-security-validation.md` for deta
 - Michael requested deferring further broad testing to part two. Do not restart completed test rounds. Finish the short live verification and exposed-credential cleanup first.
 - Production rollout and owner-password rotation were explicitly authorized. Do not ask for the same authorization again. Coordinate actions to avoid breaking the running site.
 
-## Current deployed state
+## Original rollout baseline (historical)
 
 Repository: `C:\Users\Michael\Documents\Apps\Drawing`
 
@@ -19,7 +28,7 @@ Repository: `C:\Users\Michael\Documents\Apps\Drawing`
 - Documentation checkpoint commit: `3de9a96` — Record Preview validation and Production rollout progress.
 - Michael fast-forwarded local `main` to `3de9a96` and pushed `origin main` successfully.
 - Michael confirmed the new **Production deployment is Ready and Current**. Expected source is `main` at `3de9a96`.
-- This handoff and the latest validation-log corrections are subsequent local documentation edits, not part of that deployed commit. Michael has not yet committed them.
+- The original handoff and validation-log corrections were subsequently committed as `ec1f1c2`; the later reported `main` push includes that ancestor. See the latest continuation above rather than treating the original handoff as uncommitted.
 - Production migrations completed successfully using the full ordered migration runner, including the updated 009 linking function and migration 016 timed moderation.
 - Production `sketchlet_runtime` was SQL-created without elevated memberships, received a distinct password, and the reviewed grants applied successfully.
 - Vercel Production `DATABASE_URL` was replaced with the Production runtime connection before the new deployment. Production has no `DATABASE_URL_UNPOOLED` variable. Runtime identity has not yet been independently confirmed on the live deployment.
@@ -28,23 +37,23 @@ Repository: `C:\Users\Michael\Documents\Apps\Drawing`
 - Separate GitHub OAuth app **Sketchlet Production Admin** created. Homepage `https://sketchlet.app`; callback `https://sketchlet.app/api/admin/callback`; wildcard/device flow off, token expiration on.
 - Production-only `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADMIN_ORIGIN=https://sketchlet.app`, and `ADMIN_GITHUB_ID=11700587` were saved/confirmed before deployment. Actual Production admin sign-in has not yet been tested.
 
-## Highest-priority unfinished item: exposed Production owner credential
+## Production owner credential: historical exposure, current status to confirm
 
-The Production `neondb_owner` connection was accidentally pasted into chat during migration setup. **That credential is exposed and no password rotation has yet been confirmed.** Do not reproduce or rely on the pasted value. This is now a confirmed Production exposure, irrespective of uncertainty about the older incident.
+The Production `neondb_owner` connection was accidentally pasted during the original rollout. That exposure is established, but the original record's lack of rotation confirmation is not evidence that rotation never happened. The case-study draft records a recollection of completion. Confirm current status without reproducing credentials, and do not ask Michael to repeat completed rotation solely to fill a documentation gap.
 
-The plan is to confirm the new live app works through runtime, then reset **production → neondb_owner** promptly. Runtime uses a separate password, so rotating owner should not affect it; check other consumers before assuming none. Sketchlet is the only known consumer, but Michael was not certain.
+The original plan was to confirm live runtime operation, then reset the Production owner password. Only resume that plan if rotation is confirmed outstanding. Runtime uses a separate password; other owner-credential consumers still need to be considered before a reset. Sketchlet was the only known consumer, but Michael was not certain.
 
 After owner reset, privately update local migration/maintenance connection references and invalidate stale copies. The app's Production `DATABASE_URL` must remain the runtime connection, not the new owner connection. Do not reset `sketchlet_runtime` by mistake. A code rollback does not undo credential rotation or migrations.
 
-Temporary variable `SKETCHLET_PRODUCTION_OWNER_DATABASE_URL` was loaded in PowerShell and may remain until cleared or that shell closes. Temporary runtime password variable was explicitly removed. Clearing variables does **not** revoke the exposed password. Saved `.env.local`/`.env` files were not updated during the rollout and may still contain older owner connection settings; inspect relevant names without printing values before maintenance or local startup.
+Michael explicitly cleared temporary `SKETCHLET_PRODUCTION_*` variables before committing the original handoff. The runtime password variable had already been removed. Clearing session variables does not revoke a credential. Saved `.env.local`/`.env` maintenance references were not updated in that recorded phase; their current status is unknown. Do not print their values during review.
 
-## Resume in this order
+## When resuming security follow-up
 
-1. Ask whether any live checks or owner rotation occurred after this handoff. Do not infer completion.
-2. Brief live check only: open `https://sketchlet.app`, timed gallery, and untimed gallery; refresh and confirm existing artwork loads without errors. These checks were requested but not yet reported.
+1. Clarify which live checks and credential rotation have already happened since the original rollout, recording reported completion separately from independently observed results. Do not infer noncompletion from missing notes or resume live changes without a present need.
+2. If current deployment behavior needs checking, keep it brief and read-only: confirm the deployed commit, galleries, existing artwork, and admin availability. Record the environment and identity. Do not repeat completed local/Preview test rounds.
 3. Open `https://sketchlet.app/admin` and sign in via the new Production GitHub app. Confirm moderation loads. Check Vercel Production runtime logs for permission/missing-table/storage failures without sharing secret-bearing logs. If needed use a read-only database/session check to verify runtime use; do not run fixture tests.
-4. Reset the exposed **Production owner** password in Neon once runtime operation is established; save the new owner credential privately, update local maintenance references, and verify the live galleries still work. Keep owner out of Vercel runtime settings. A routine reset here should work because owner already has a password.
-5. Clear temporary Production credential variables and record actual verification/rotation results. Never mark the exposure resolved solely because deployment was Ready.
+4. Only if owner rotation is confirmed still outstanding, plan the coordinated reset after runtime operation is established. Keep owner out of Vercel runtime settings, update private maintenance references, and confirm the site still works. Do not perform a reset merely because historical notes omit it.
+5. Update this handoff with the evidence or user report obtained. Distinguish deployment status, tested behavior, credential invalidation, and local-variable cleanup. Do not handle live credentials during unrelated documentation/UI work.
 6. Verify `https://www.sketchlet.app/timed` redirects to `https://sketchlet.app/timed` when convenient. Broader test items below can remain part two.
 
 ## Completed validation — do not repeat wholesale
@@ -77,4 +86,4 @@ Temporary variable `SKETCHLET_PRODUCTION_OWNER_DATABASE_URL` was loaded in Power
 
 ## Suggested opening message next session
 
-Continue Sketchlet from `docs/NEXT-SESSION.md`. I handle all Git/terminal commands. Production was deployed at `3de9a96`, but live verification and rotation of the exposed Production owner password were not confirmed. Start with those, one step at a time; defer broad tests to part two. Read the current handoff and preserve any new edits.
+Continue Sketchlet from `docs/NEXT-SESSION.md`. I handle all Git and terminal commands. Moderation feedback/test commit `efd55af` was pushed and four focused browser tests passed. Read the current docs, preserve unrelated edits, and distinguish recorded results, my recollection, and open questions. Do not assume missing historical confirmation means work was not done or restart a Production rollout.

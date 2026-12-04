@@ -107,11 +107,11 @@ Deploy after entering the variables. Updating environment settings later require
 
 ## Preview environments
 
-Start with credentials scoped to Production. Without working Preview credentials, home cannot confirm submission status and shows a loading error rather than opening the editor. For working previews, create a separate Neon branch, migrate it, and use that branch's database **and storage** credentials in Vercel's Preview environment. Do not mix production database settings with preview storage. Keep Vercel deployment protection enabled for previews.
+Keep Production credentials scoped to Production. For working previews, create a separate Neon branch, apply migrations, and use its runtime database connection and separate storage settings. Without those settings, database-backed Preview features cannot be verified. Push the Git branch before adding variables that require Vercel to recognize its name. In the variable selector, select only the named Preview branch, not both the general Preview scope and that branch; verify each saved row's scope. Keep deployment protection enabled and use a separate admin OAuth app with a stable Preview origin. Redeploy after saving settings. Do not mix Production database or storage credentials into Preview.
 
 ### Separate runtime and migration database roles
 
-See the [December 3 security validation checkpoint](releases/2026-12-03-security-validation.md) for completed test-branch checks, the confirmed live commit, and remaining rollout gaps. It is not confirmation of a Production rollout.
+See [NEXT-SESSION.md](NEXT-SESSION.md) for the latest reported source/deployment state and the [dated security checkpoint](releases/2026-12-03-security-validation.md) for historical evidence. A deployment marked Ready, a tested Preview, and verified Production behavior are separate facts.
 
 1. Start on a disposable Neon branch with test data. Apply migrations as the schema owner. Keep the owner connection for migrations and maintenance.
 2. As the owner, provision a fresh login with SQL: `CREATE ROLE sketchlet_runtime LOGIN;` In a trusted interactive `psql` session use `\password sketchlet_runtime` to set a strong password without putting it in the SQL file or command history. Neon Console role creation grants broader privileges by default. See [Neon role management](https://neon.com/docs/manage/roles).
@@ -135,7 +135,7 @@ In Vercel Firewall, inspect traffic to the drawing and timed image routes, `/api
 - Rating from another browser requires a saved name but no drawing submission. Self-voting remains blocked. Updating an existing rating changes its stars while keeping the vote count unchanged.
 - Refresh restores only the draft for the current prompt date.
 - Enter a name when submitting, then edit it using “profile” in the header. Refresh an older drawing owned by the same guest and verify its attribution changes, including when viewed from a different browser. Clearing the name should show “anonymous”.
-- Select a profile photo, save, and reopen the profile after refresh. Canceling a replacement should preserve the saved photo; removing and saving should clear it. Photos stay in local storage and are never sent with name updates or drawings.
+- Select a profile photo, save, and reopen Profile after refresh. Canceling a replacement should preserve the saved photo; removing and saving should clear it. Guest photos stay browser-local. Signed-in account photos are uploaded to private storage and returned only through authenticated avatar requests; verify each identity separately.
 - Open profile and check “your drawings”: newest first, correct dates and ratings, and links to the corresponding drawing. A separate browser identity should not see these as its own. “Load more” should retain existing cards and add older entries.
 - Download a PNG from the drawing view without submitting it. Check that the two save actions fit at 320px and that full-screen mode still omits them and the footer.
 - `/.env.local`, `/.neon`, `/backend/api.mjs`, `/backend/server.mjs`, and `/docs/DEPLOYMENT.md` return 404.
@@ -147,7 +147,7 @@ Localhost and the hosted domain have different browser storage and guest cookies
 
 ### Drawing performance release checks
 
-For the current touch and brush update, verify the 24px upward finger target and bottom drawing strip in normal and full-screen views, including line and fill. Mouse and pen should remain direct. The 320×650 phone regression checks control visibility and bottom-edge drawing; its desktop counterpart is intentionally skipped. Try the stronger pencil and 40%-opacity spray on the actual phone, then reload an older draft to confirm its appearance is preserved. No migration, dependency installation, or environment changes are required.
+Verify that finger, mouse, and pen marks land at contact in normal and full-screen views, including line and fill. A dashed finger halo should appear only while touching and never in saved images. The 320x650 phone regression checks control visibility and bottom-edge drawing; its desktop counterpart is intentionally skipped. Try pencil shading and spray on a physical phone, then reload an older draft to confirm its appearance is preserved. These drawing checks themselves require no migration or configuration change.
 
 The refactor retains the 1200×1200 canvas, 60-edit undo history, and existing draft format. Completed strokes are cached; seeded pencil strokes append new grain without an additional canvas buffer. Other brush styles preserve their existing single-fill behavior.
 
@@ -155,16 +155,16 @@ After automated checks pass, use the affected phone to try layered pencil shadin
 
 ### Page-loading release checks
 
-Page-loading regression checks: after the one-time Playwright setup documented in README, run `npm run test:browser`. These use mocked API traffic and require neither Neon nor a running local server. The page separation needs no database migration. `/gallery` and `/d/:id` use the gallery shell; `/` uses the home shell and conditionally loads the editor only after an unfinished-day response. Both shells come from `backend/page-shell.mjs`, which is imported by the public-page function and traced into its Vercel bundle. The build also generates `dist/index.html` and `dist/gallery.html`; the root HTML source files are no longer needed. The page function explicitly includes `src/assets/**` for social image generation. No hosting settings or environment changes are needed for this template refactor.
+Run `npm run test:browser` after the one-time Playwright setup in README. Mocked browser checks need neither Neon nor a local server. Home uses its timed introduction and independent gallery previews without loading the editor or untimed submission status. `/untimed` checks daily submission status before loading the editor; `/gallery` and `/d/:id` use gallery shells. Shared shells come from `backend/page-shell.mjs` and are also generated into `dist` by the build. Changes to page loading alone require no schema migration; feature migrations must still be reviewed separately.
 
-After deployment, open and refresh `/gallery` and a shared drawing link directly: neither should show the drawing tools or today's home view. Home should show instructions for a fresh day, restore an existing draft, or show the submitted drawing for a completed day. Check that the header, loader, favicon, and styling appear on both page types.
+After deployment, directly open and refresh home, `/gallery`, a shared drawing link, and `/untimed`. Home should show timed play and gallery previews; gallery pages should not load an editor. Untimed should show instructions for a fresh day, restore that day's draft, or show the completed submission. Check the header, loader, favicon, and styling across those shells.
 
 ### Remaining limits
 
 - JSON uploads are capped at 4,000,000 bytes to leave room below Vercel's 4.5 MB function limit. Large drawings show a clear error without losing the local draft. A future direct-to-storage upload flow can remove this limit.
 - Postgres enforces 40 POST requests/queue loads per guest and 120 per client IP per minute across function instances. Network keys contain hashes rather than raw IP addresses. Vercel requests use its overwritten `x-forwarded-for` header; local requests use the socket. No new environment variables or migration are required for this rating update. Shared networks share this allowance. Vercel Firewall rules remain an additional deployment-level option, not configured by this change. Rate-limit records can be pruned periodically.
 - Rating queue candidates are ranked across the full archive before a bounded batch is selected. Both current-day and archive candidates get low-count and favorite slots. Large galleries may eventually need cached aggregates or a dedicated queue; query cost still grows with the collection.
-- Gallery reads are capped at 200 drawings and 90 prompt dates; pagination and moderation/reporting are future work.
+- Untimed archive browsing is capped at 200 drawings per prompt and 90 prompt dates. Personal galleries paginate in groups of 24; timed galleries paginate 24 trios at a time. Reporting and moderation are implemented for untimed drawings and timed trios; broader archive pagination remains future work.
 - An interrupted save can leave an unreferenced storage object. A reconciliation job is still needed for long-term housekeeping.
 
 References: [Vercel Node.js functions](https://vercel.com/docs/functions/runtimes/node-js), [build settings](https://vercel.com/docs/builds/configure-a-build), [function limits](https://vercel.com/docs/functions/limitations), [AWS environment variables](https://vercel.com/kb/guide/how-can-i-use-aws-sdk-environment-variables-on-vercel).

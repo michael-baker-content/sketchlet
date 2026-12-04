@@ -2,6 +2,8 @@
 
 Results below were reported by Michael while he ran commands and used the dashboards. The agent reviewed and edited local source but did not execute npm commands, migrations, database connections, or deployments. This records observations, not a production release approval.
 
+**Latest stopping point (December 4):** Production rollout was authorized and `main` at `3de9a96` was pushed; Michael confirmed the Production deployment Ready and Current. Live gallery/admin checks and exposed owner-password rotation are still unconfirmed. Earlier sections include historical states. Read [NEXT-SESSION.md](../NEXT-SESSION.md) first for the current resume sequence.
+
 ## Source and deployment state
 
 - Current Production deployment: `Dc61iPjUk`, commit `5e8aa84` (`improved layout`), confirmed in Vercel.
@@ -90,7 +92,7 @@ Preview callback: `https://sketchlet-git-security-preview-michael-baker-contents
 - When rollout is authorized: apply the full migration set with an owner connection, provision a separate Production runtime password and grants, update Production `DATABASE_URL`, deploy reviewed source, and verify live functionality before rotating the owner password. Coordinate every owner-credential consumer and redeploy as needed. Update local maintenance credentials privately.
 - A Vercel code rollback does not restore a rotated database password or undo migrations. Keep a documented, working recovery path; never rely on the exposed credential as the long-term rollback secret.
 
-### Production sequence (authorized; deployment and owner rotation pending)
+### Production sequence (authorized; deployed, live verification and owner rotation pending)
 
 1. Read-only preflight: confirm current Production deployment/commit, existing schema, role privileges, migration owner connection, production admin/auth origins, and recovery/PITR availability. Confirm remaining owner-credential consumers to the extent possible.
 2. Apply the full ordered migration set to Production through the owner, explicitly setting both database connection variables for that command. Do not run database integration tests or the runtime smoke fixture on Production.
@@ -111,6 +113,8 @@ Preview callback: `https://sketchlet-git-security-preview-michael-baker-contents
 - `Read-Host -MaskInput` did not mask input in Michael's PowerShell version. Use `Read-Host -AsSecureString`, then a non-printing secure-string conversion for temporary process variables. Production runtime password was captured this way, set successfully, and its temporary plaintext environment variable removed.
 - Michael requested deferring additional broad tests to part two and proceeding to the live update. Remaining immediate steps: deploy reviewed source through `main` with Production settings, perform brief live checks, rotate the exposed owner credential and clear/update local maintenance references. Production runtime fixture tests are excluded.
 - Current local branch remains `security-preview` at `901b5e5`, with only this checkpoint document modified. No main merge/push or new Production deployment is yet confirmed.
+
+That preceding bullet records the pre-deployment state. Subsequently Michael committed the checkpoint as `3de9a96`, fast-forwarded local `main`, pushed `main`, and confirmed the new Production deployment Ready and Current. No post-deployment live checks or owner-password rotation were reported before pausing. He reiterated that he handles **all Git commands**, including inspection; future sessions should provide them rather than execute them. Broader testing is deferred by request.
 
 ## Setup issues to avoid repeating
 

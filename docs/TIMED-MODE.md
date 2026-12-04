@@ -24,7 +24,7 @@ Homepage gallery previews omit usernames and retain abbreviated image captions. 
 
 ## Scope boundaries
 
-Timed entries have their own table and do not appear in existing daily ratings, personal-gallery queries, streaks, account-linking conflict reviews, or admin drawing queues. Existing guest-to-account transfers apply to untimed drawings only; timed entries stay with their original identity. Group feeds remain deferred. Plan timed moderation/reporting and guest-entry linking before a broad public rollout; this implementation does not silently repurpose untimed drawing records or their permissions.
+Timed entries have their own table and do not appear in daily ratings, personal-gallery queries, streaks, or account-linking conflict reviews. Guest-to-account transfers apply to untimed drawings only. Visitors can report a published trio from its expanded view. Reports join the shared admin queue, and the timed trios filter lets an administrator review all three images and hide or restore the entry. Hiding removes the trio from public listings, links, and image endpoints while keeping the daily submission and audit history. It cannot recall images already downloaded or shared outside the site.
 
 ## Release checks (run by Michael)
 

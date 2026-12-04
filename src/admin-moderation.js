@@ -4,12 +4,15 @@ import { reportReasons, removalReasons } from './moderation-options.js';
 export function mountModeration(root, { request, onExpired, onSaved }) {
   root.innerHTML = `<h2 id="moderation-heading">moderation</h2><div class="admin-filters"><label><span id="review-kind-label">review</span><select id="review-kind" aria-labelledby="review-kind-label"><option value="reports">reports</option><option value="drawings">submissions</option></select></label><label><span id="review-filter-label">show</span><select id="review-filter" aria-labelledby="review-filter-label"></select></label><button class="web-button site-button utility" id="review-refresh">refresh list</button></div><p id="review-status" role="status"></p><div class="admin-review-list"></div><button class="web-button site-button utility" id="review-more" hidden>load more</button>`;
   const kind = root.querySelector('#review-kind'), filter = root.querySelector('#review-filter');
+  kind.add(new Option('timed trios','timed'));
   const list = root.querySelector('.admin-review-list'), status = root.querySelector('#review-status');
   const more = root.querySelector('#review-more'), refresh = root.querySelector('#review-refresh');
   let next = null, revision = 0;
   function filters() {
     filter.replaceChildren();
-    for (const value of kind.value === 'reports' ? ['open','resolved'] : ['all','public','hidden','pending']) {
+    const options = kind.value === 'reports' ? ['open','resolved'] : ['all','public','hidden'];
+    if (kind.value === 'drawings') options.push('pending');
+    for (const value of options) {
       filter.add(new Option(value,value));
     }
   }
@@ -23,14 +26,15 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
       if (version !== revision || !root.isConnected) return;
       for (const item of result.items) {
         const card = document.createElement('details'); card.className = 'admin-review-card';
-        const id = item.drawing_id || item.id;
+        const id = item.timed_entry_id || item.drawing_id || item.id;
         const summary = document.createElement('summary');
         const content = document.createElement('div'); content.className = 'admin-review-details';
         const image = document.createElement('img');
         image.alt = item.prompt; image.loading = 'lazy'; image.width = image.height = 160;
         // Collapsed queue rows must not fetch or reveal potentially sensitive artwork.
         card.addEventListener('toggle',() => {
-          if (card.open && !image.hasAttribute('src')) image.src = `/api/admin/drawings/${id}/image`;
+          if (card.open && !image.hasAttribute('src')) image.src = item.timed_entry_id
+            ? `/api/admin/timed/${id}/image/0` : `/api/admin/drawings/${id}/image`;
         });
         const heading = document.createElement('strong'); heading.textContent = item.prompt;
         const details = document.createElement('span'); details.className = 'admin-review-meta';
@@ -47,7 +51,7 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
         for (const field of summary.children) field.title = field.textContent;
         const identifier = document.createElement('p'); identifier.textContent = `drawing ID: ${id}`; content.append(identifier);
         if (item.reason) { const reason = document.createElement('p'); reason.textContent = `removal reason: ${removalReasons[item.reason] || item.reason}`; content.append(reason); }
-        const button = document.createElement('button'); button.className = 'web-button site-button'; button.textContent = 'review drawing';
+        const button = document.createElement('button'); button.className = 'web-button site-button'; button.textContent = item.timed_entry_id ? 'review trio' : 'review drawing';
         button.onclick = () => review(item,button); content.append(button); card.append(summary,content); list.append(card);
       }
       next = result.next; more.hidden = !next;
@@ -61,14 +65,29 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
     } finally { if (version === revision) refresh.disabled = false; }
   }
   function review(item, trigger) {
-    const id = item.drawing_id || item.id;
+    const id = item.timed_entry_id || item.drawing_id || item.id;
     const dialog = document.createElement('dialog'); dialog.className = 'submission-dialog admin-review-dialog';
     dialog.setAttribute('aria-labelledby','review-dialog-heading');
     dialog.innerHTML = `<h2 id="review-dialog-heading">review drawing</h2><p class="review-caption"></p><img class="admin-review-image" alt=""><p class="review-explanation"></p><form><label class="name-field"><span id="review-action-label">action</span><select name="action" aria-labelledby="review-action-label"><option value="hide">hide drawing</option><option value="restore">restore drawing</option><option value="clear_name">clear creator's display name</option></select></label><label class="name-field" id="reason-field"><span id="review-reason-label">removal reason (visible to creator)</span><select name="reason" aria-labelledby="review-reason-label"></select></label><label class="name-field">private note (optional)<textarea name="note" maxlength="2000" rows="3"></textarea></label><p class="muted">Hiding keeps the day's submission. Restoring makes it public again. Clearing a name applies to all of this creator's drawings; they can choose a new name.</p><p role="status" id="review-result"></p><div class="dialog-actions"><button type="button" class="web-button site-button utility" id="review-close">close</button><button type="submit" class="web-button site-button primary">apply action</button></div></form>`;
     dialog.querySelector('.review-caption').textContent = `${item.prompt} · ${item.date} · ${item.display_name || 'anonymous'}`;
     dialog.querySelector('.review-explanation').textContent = item.explanation || item.reason || '';
-    const image = dialog.querySelector('img'); image.src = `/api/admin/drawings/${id}/image`; image.alt = item.prompt;
+    const image = dialog.querySelector('img');
+    image.alt = item.prompt;
     const form = dialog.querySelector('form'), action = form.elements.action, reason = form.elements.reason;
+    if (item.timed_entry_id) {
+      dialog.querySelector('h2').textContent = 'review trio';
+      action.querySelector('[value="clear_name"]').remove();
+      form.querySelector('.muted').textContent = 'Hiding removes all three drawings from public view and keeps the day’s submission.';
+      const rounds = document.createDocumentFragment();
+      for (let index = 0; index < 3; index++) {
+        const round = document.createElement('img');
+        round.className = 'admin-review-image';
+        round.alt = `round ${index + 1}`;
+        round.src = `/api/admin/timed/${id}/image/${index}`;
+        rounds.append(round);
+      }
+      image.replaceWith(rounds);
+    } else image.src = `/api/admin/drawings/${id}/image`;
     for (const [key,label] of Object.entries(removalReasons)) reason.add(new Option(label,key));
     if ((item.drawing_status || item.status) !== 'public') action.value = 'restore';
     if (item.link_conflict) {
@@ -77,7 +96,7 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
       action.value = 'hide';
       dialog.querySelector('form .muted').textContent = 'This drawing was excluded during account linking. Its merge reason is retained separately from moderation. Moderation cannot restore it.';
     }
-    if (item.drawing_id && item.status === 'open') action.add(new Option('resolve this report','resolve'));
+    if ((item.drawing_id || item.timed_entry_id) && item.status === 'open') action.add(new Option('resolve this report','resolve'));
     function sync() {
       dialog.querySelector('#reason-field').hidden = action.value !== 'hide';
       const destructive = ['hide','clear_name'].includes(action.value);
@@ -98,7 +117,8 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
       controls.forEach(control => { control.disabled = true; });
       const result = dialog.querySelector('#review-result'); result.textContent = 'saving…';
       try {
-        await request(chosen === 'resolve' ? `reports/${item.id}/resolve` : `drawings/${id}/moderate`, {
+        const target = item.timed_entry_id ? 'timed' : 'drawings';
+        await request(chosen === 'resolve' ? `reports/${item.id}/resolve` : `${target}/${id}/moderate`, {
           method:'POST', body:{ action:chosen,reason:reason.value,note },
         });
         result.textContent = chosen === 'resolve' ? 'report resolved.' : 'saved. reports remain open until you resolve them.';

@@ -130,14 +130,55 @@ export function createAdminStore(databaseUrl) {
       ]);
       return actions.length > 0;
     },
+    async timedSubmissions(before, filter) {
+      return sql`SELECT e.id,e.id AS timed_entry_id,e.prompt_day::text AS date,e.prompts->>2 AS prompt,profile.display_name,
+        CASE WHEN m.entry_id IS NULL THEN 'public' ELSE 'hidden' END AS status,m.hidden_reason AS reason,
+        (SELECT count(*)::int FROM sketchlet_reports r WHERE r.timed_entry_id=e.id AND r.status='open') AS reports
+        FROM sketchlet_timed_entries e
+        LEFT JOIN sketchlet_profiles profile ON profile.owner_hash=e.owner_hash
+        LEFT JOIN sketchlet_timed_moderation m ON m.entry_id=e.id
+        WHERE e.published_at IS NOT NULL
+          AND (${filter}='all' OR CASE WHEN m.entry_id IS NULL THEN 'public' ELSE 'hidden' END=${filter})
+          AND (${before}::uuid IS NULL OR (e.created_at,e.id)<(SELECT created_at,id FROM sketchlet_timed_entries WHERE id=${before}::uuid))
+        ORDER BY e.created_at DESC,e.id DESC LIMIT 25`;
+    },
+    async timedImage(id, index) {
+      const [row] = await sql`SELECT object_keys->>${index}::int AS key FROM sketchlet_timed_entries
+        WHERE id=${id} AND published_at IS NOT NULL`;
+      return row?.key;
+    },
+    async moderateTimed(id, input, user) {
+      const hiding = input.action === 'hide';
+      const [,actions] = await sql.transaction([
+        sql`SELECT id FROM sketchlet_timed_entries WHERE id=${id} AND published_at IS NOT NULL FOR UPDATE`,
+        sql`WITH previous AS MATERIALIZED (
+          SELECT e.id,m.hidden_reason FROM sketchlet_timed_entries e
+          LEFT JOIN sketchlet_timed_moderation m ON m.entry_id=e.id WHERE e.id=${id} AND e.published_at IS NOT NULL
+        ), hidden AS (
+          INSERT INTO sketchlet_timed_moderation(entry_id,hidden_reason)
+          SELECT id,${input.reason} FROM previous WHERE ${hiding}::boolean
+          ON CONFLICT(entry_id) DO UPDATE SET hidden_reason=EXCLUDED.hidden_reason
+        ), restored AS (
+          DELETE FROM sketchlet_timed_moderation WHERE entry_id IN (SELECT id FROM previous) AND NOT ${hiding}::boolean
+        ) INSERT INTO sketchlet_admin_actions(actor_github_id,actor_login,action,target_type,target_id,before_state,after_state,private_note)
+          SELECT ${user.id},${user.login},${input.action},'timed_trio',id::text,
+            jsonb_build_object('status',CASE WHEN hidden_reason IS NULL THEN 'public' ELSE 'hidden' END,'reason',hidden_reason),
+            jsonb_build_object('status',${hiding ? 'hidden' : 'public'}::text,'reason',${input.reason}::text),${input.note}
+          FROM previous RETURNING id`,
+      ]);
+      return actions.length > 0;
+    },
     async reports(before, status) {
-      return sql`SELECT r.id::text,r.drawing_id,r.category,r.explanation,r.status,r.created_at,
-        d.prompt_day::text AS date,p.title AS prompt,profile.display_name,
-        CASE WHEN c.drawing_id IS NOT NULL THEN 'hidden' ELSE coalesce(m.status,'public') END AS drawing_status,
+      return sql`SELECT r.id::text,r.drawing_id,r.timed_entry_id,r.category,r.explanation,r.status,r.created_at,
+        coalesce(d.prompt_day,e.prompt_day)::text AS date,coalesce(p.title,e.prompts->>2) AS prompt,profile.display_name,
+        CASE WHEN c.drawing_id IS NOT NULL OR tm.entry_id IS NOT NULL THEN 'hidden' ELSE coalesce(m.status,'public') END AS drawing_status,
+        tm.hidden_reason AS reason,
         c.drawing_id IS NOT NULL AS link_conflict
-        FROM sketchlet_reports r JOIN sketchlet_drawings d ON d.id=r.drawing_id
-        JOIN sketchlet_prompts p ON p.day=d.prompt_day
-        LEFT JOIN sketchlet_profiles profile ON profile.owner_hash=d.owner_hash
+        FROM sketchlet_reports r LEFT JOIN sketchlet_drawings d ON d.id=r.drawing_id
+        LEFT JOIN sketchlet_timed_entries e ON e.id=r.timed_entry_id
+        LEFT JOIN sketchlet_prompts p ON p.day=d.prompt_day
+        LEFT JOIN sketchlet_profiles profile ON profile.owner_hash=coalesce(d.owner_hash,e.owner_hash)
+        LEFT JOIN sketchlet_timed_moderation tm ON tm.entry_id=e.id
         LEFT JOIN sketchlet_drawing_moderation m ON m.drawing_id=d.id
         LEFT JOIN sketchlet_link_conflicts c ON c.drawing_id=d.id
         WHERE r.status=${status} AND (${before}::bigint IS NULL OR r.id<${before}::bigint)

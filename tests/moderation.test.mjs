@@ -86,6 +86,28 @@ test('report limits reject requests before inserting reports', async () => {
   assert.equal((await f.request(`/api/drawings/${id}/report`,{category:'spam'})).status,429);
   assert.equal(f.queries.some(q=>q.text.includes('INSERT INTO sketchlet_reports')),false);
 });
+test('a hidden timed trio cannot be loaded, reported, or read from storage', async () => {
+  const f = fixture(text => {
+    if (text.includes('sketchlet_rate_limits')) return [{request_count:1}];
+    if (text.includes('WHERE e.id=')) return [{id, owner_hash:owner, published_at:'2026-10-08', hidden_reason:'removed'}];
+    throw new Error('hidden trio reached a write or image query');
+  });
+  const path = `/api/timed/entries/${id}`;
+  assert.equal((await f.request(path)).status,404);
+  assert.equal((await f.request(`${path}/image/0`)).status,404);
+  assert.equal((await f.request(`${path}/report`,{category:'spam'})).status,404);
+  assert.deepEqual(f.images,[]);
+});
+test('visitors can report a public timed trio with the shared report limit', async () => {
+  const f = fixture(text => {
+    if (text.includes('sketchlet_rate_limits')) return [{request_count:1}];
+    if (text.includes('WHERE e.id=')) return [{id, owner_hash:'different-owner', published_at:'2026-10-08'}];
+    if (text.includes('INSERT INTO sketchlet_reports') && text.includes('FROM sketchlet_public_timed_entries')) return [];
+    throw new Error('unexpected query');
+  });
+  assert.equal((await f.request(`/api/timed/entries/${id}/report`,{category:'personal'})).status,200);
+  assert.ok(f.queries.some(query => query.values.includes('report:' + owner)));
+});
 test('archive covers, prompt galleries, and rating queues query only public submissions', async () => {
   for (const path of ['/api/archive','/api/gallery?date=2026-10-08','/api/queue']) {
     const f=fixture(text=> {

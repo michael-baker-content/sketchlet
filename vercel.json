@@ -9,6 +9,12 @@
     "api/pages.js": { "maxDuration": 30, "includeFiles": "src/assets/**" }
   },
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.sketchlet.app" }],
+      "destination": "https://sketchlet.app/:path*",
+      "permanent": true
+    },
     { "source": "/untimed-gallery.html", "destination": "/untimed-gallery", "permanent": true },
     { "source": "/draw.html", "destination": "/draw", "permanent": true },
     { "source": "/untimed.html", "destination": "/untimed", "permanent": true },

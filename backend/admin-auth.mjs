@@ -77,10 +77,13 @@ export function createAdminHandler({ getConfig = () => adminConfig(), getStore, 
       const routes = { '/api/admin/status':'GET', '/api/admin/login':'POST', '/api/admin/callback':'GET',
         '/api/admin/logout':'POST', '/api/admin/activity':'GET', '/api/admin/drawings':'GET', '/api/admin/reports':'GET' };
       const drawingRoute = pathname.match(/^\/api\/admin\/drawings\/([^/]+)\/(image|moderate)$/);
+      const timedRoute = pathname.match(/^\/api\/admin\/timed\/([^/]+)\/(moderate|image\/[0-2])$/);
       const reportRoute = pathname.match(/^\/api\/admin\/reports\/([1-9]\d{0,18})\/resolve$/);
       routes['/api/admin/announcements'] = 'GET';
       routes['/api/admin/announcements/save'] = 'POST';
       if (drawingRoute && drawingIdPattern.test(drawingRoute[1])) routes[pathname] = drawingRoute[2] === 'image' ? 'GET' : 'POST';
+      routes['/api/admin/timed'] = 'GET';
+      if (timedRoute && drawingIdPattern.test(timedRoute[1])) routes[pathname] = timedRoute[2] === 'moderate' ? 'POST' : 'GET';
       if (reportRoute) routes[pathname] = 'POST';
       if (!Object.hasOwn(routes, pathname)) throw httpError(404, 'not found');
       if (req.method !== routes[pathname]) {
@@ -142,14 +145,27 @@ export function createAdminHandler({ getConfig = () => adminConfig(), getStore, 
         if (!saved) throw httpError(409,'this announcement changed or was already saved. reload the list before editing again.');
         return json(res,200,{item:saved});
       }
-      if (pathname === '/api/admin/drawings' || pathname === '/api/admin/reports') {
-        const isDrawings = pathname.endsWith('/drawings');
+      if (pathname === '/api/admin/drawings' || pathname === '/api/admin/reports' || pathname === '/api/admin/timed') {
+        const isTimed = pathname.endsWith('/timed');
+        const isDrawings = !pathname.endsWith('/reports');
         const filter = url.searchParams.get('filter') || (isDrawings ? 'all' : 'open');
-        if (!(isDrawings ? ['all','public','hidden','pending'] : ['open','resolved']).includes(filter)) throw httpError(400,'invalid review filter');
+        if (!(isTimed ? ['all','public','hidden'] : isDrawings ? ['all','public','hidden','pending'] : ['open','resolved']).includes(filter)) throw httpError(400,'invalid review filter');
         const before = validate(() => (isDrawings ? drawingCursor : reviewCursor)(url.searchParams.get('before')));
-        const rows = await (isDrawings ? store.submissions(before,filter) : store.reports(before,filter));
+        const rows = await (isTimed ? store.timedSubmissions(before,filter) : isDrawings ? store.submissions(before,filter) : store.reports(before,filter));
         const items = rows.slice(0,24);
         return json(res,200,{ items,next:rows.length>24 ? items.at(-1).id : null });
+      }
+      if (timedRoute) {
+        const [,id,operation] = timedRoute;
+        if (operation.startsWith('image/')) {
+          const key = await store.timedImage(id, Number(operation.at(-1)));
+          if (!key) throw httpError(404,'timed drawing not found');
+          return await sendImage(res,key);
+        }
+        const raw = await inputBody(), input = validate(() => moderationInput(raw));
+        if (input.action === 'clear_name') throw httpError(400,'choose hide or restore');
+        if (!await store.moderateTimed(id,input,session.user)) throw httpError(404,'timed drawing not found');
+        return json(res,200,{saved:true});
       }
       if (drawingRoute?.[2] === 'image') {
         const key = await store.image(drawingRoute[1]);

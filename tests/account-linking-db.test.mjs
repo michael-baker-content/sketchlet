@@ -17,6 +17,7 @@ test('guest linking database transactions and concurrent writes', {
   const account = randomUUID(), second = randomUUID();
   const owner = 'a'.repeat(64), other = 'b'.repeat(64), guest = 'c'.repeat(64);
   const keep = randomUUID(), conflict = randomUUID(), move = randomUUID(), external = randomUUID();
+  const trio = randomUUID();
   await sql.query(`CREATE SCHEMA "${schema}"`);
   try {
     const dir = new URL('../db/',import.meta.url);
@@ -37,7 +38,19 @@ test('guest linking database transactions and concurrent writes', {
       sql`INSERT INTO sketchlet_profiles(owner_hash,display_name) VALUES (${guest},'guest name'),(${owner},'account name')`,
       sql`INSERT INTO sketchlet_votes(drawing_id,voter_hash,stars) VALUES
         (${external},${guest},2),(${external},${owner},4),(${move},${owner},3),(${move},${other},5),(${keep},${guest},5)`,
+      sql`INSERT INTO sketchlet_timed_prompts(day,prompts) VALUES ('2000-01-03','["frog","singing frog","sleepy singing frog"]')`,
+      sql`INSERT INTO sketchlet_timed_entries(id,owner_hash,prompt_day,prompts,object_keys,published_at)
+        SELECT ${trio},${other},day,prompts,'["a","b","c"]',now() FROM sketchlet_timed_prompts`,
+      sql`INSERT INTO sketchlet_reports(timed_entry_id,reporter_hash,category) VALUES (${trio},${guest},'spam'),(${trio},${owner},'personal')`,
     ]);
+    await t.test('hiding a timed trio removes it from public queries until restored', async () => {
+      const visible = () => one(sql`SELECT id FROM sketchlet_public_timed_entries WHERE id=${trio}`);
+      assert.deepEqual(await visible(), [{id:trio}]);
+      await one(sql`INSERT INTO sketchlet_timed_moderation(entry_id,hidden_reason) VALUES (${trio},'removed')`);
+      assert.deepEqual(await visible(), []);
+      await one(sql`DELETE FROM sketchlet_timed_moderation WHERE entry_id=${trio}`);
+      assert.deepEqual(await visible(), [{id:trio}]);
+    });
     const preview = async g => (await one(sql`SELECT md5(sketchlet_guest_plan(${account},${g})::text) AS revision`))[0].revision;
     const link = (a,g,r,choices={}) => one(sql`SELECT sketchlet_link_guest(${a},${g},${r},${JSON.stringify(choices)}::jsonb) AS result`);
     const revision = await preview(guest);
@@ -77,6 +90,8 @@ test('guest linking database transactions and concurrent writes', {
       assert.equal(votes.length,2);
       assert.equal(votes.find(row=>row.drawing_id===external).stars,4);
       assert.equal(votes.find(row=>row.drawing_id===move).stars,5);
+      assert.deepEqual(await one(sql`SELECT reporter_hash,category FROM sketchlet_reports WHERE timed_entry_id=${trio}`),
+        [{reporter_hash:owner,category:'personal'}]);
       assert.equal((await one(sql`SELECT display_name FROM sketchlet_profiles WHERE owner_hash=${owner}`))[0].display_name,'account name');
     });
     await t.test('repeat-safe for the same account and not claimable by a second account',async () => {

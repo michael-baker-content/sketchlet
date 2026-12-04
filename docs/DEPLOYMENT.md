@@ -8,6 +8,8 @@ Vercel serves public assets from `dist/`, runs the application API through `api/
 
 **Timed game:** apply `015_timed_game.sql` before deploying the second daily game. See [timed mode behavior, scope boundaries, and release checks](TIMED-MODE.md). Existing untimed records are unchanged.
 
+**Timed moderation:** apply `016_timed_moderation.sql` before deploying the updated app. On a disposable branch, report a trio, review all three images in admin, hide it, and confirm its listing, share page, and all three image endpoints are unavailable. Restore it and verify the public paths return and both actions appear in the admin audit history.
+
 **Mode navigation:** `/draw` selects timed, untimed (`/untimed`) or free draw. Home features timed play; `/gallery` introduces both galleries with independent previews, and `/untimed-gallery` holds the original archive. This page/routing update needs no additional migration. Restart the local server after updating server templates/routes, and run the complete browser suite since the original home tests now exercise `/untimed`.
 
 **Announcements:** apply migrations through `013_announcement_links.sql` before deploying the announcement editor, homepage descriptions, and readable links. See [announcement publishing and verification](ANNOUNCEMENTS.md). Scheduling is handled by database-time visibility on page loads; no cron configuration is needed.
@@ -95,6 +97,8 @@ Set Production `APP_ORIGIN=https://sketchlet.app` (no path). This selects the ca
 
 The domain was purchased through Vercel. Associate it with this project's Production deployment and wait for valid DNS/TLS configuration. Then set Production `APP_ORIGIN` and `ADMIN_ORIGIN` to `https://sketchlet.app`, update the production GitHub app callback to `https://sketchlet.app/api/admin/callback`, and redeploy. Configure Clerk's production instance for `sketchlet.app` and use its production keys in Vercel; keep development keys and localhost origins in `.env.local`. Do not assume a development Clerk account and a production Clerk account are the same identity: mappings are intentionally scoped to the instance.
 
+Add `www.sketchlet.app` to the Vercel project and verify its DNS and TLS status. The host redirect in `vercel.json` sends visitors to `https://sketchlet.app` before the app loads, preserving the requested path and query string. After deployment, check that `https://www.sketchlet.app/timed` redirects to `https://sketchlet.app/timed`.
+
 Keep `sketchlet-blush.vercel.app` accessible without an automatic redirect for guest migration. Cookies, drafts, and local photos belong to their original origin and are not moved by DNS or a redirect. Published drawings remain in the same Neon database. After migration `008_guest_transfers.sql` and deploying the updated code to both addresses, create a transfer code on the old address's `/profile` without signing in there. Sign in on `sketchlet.app/profile`, enter the code, review conflicts, and confirm. Codes expire after 15 minutes and must be kept private. Localhost cannot claim the old public site's guest drawings. Drafts and photos are not transferred. See [ACCOUNTS.md](ACCOUNTS.md) for the transfer security model and verification steps.
 
 The repository now uses `sketchlet.app` in public documentation and as the production metadata fallback. Runtime share links and Clerk return URLs remain relative to the site being used, preserving local testing and old links. This repository change does not edit Vercel environment variables, DNS, Clerk settings, or GitHub callbacks.
@@ -104,6 +108,22 @@ Deploy after entering the variables. Updating environment settings later require
 ## Preview environments
 
 Start with credentials scoped to Production. Without working Preview credentials, home cannot confirm submission status and shows a loading error rather than opening the editor. For working previews, create a separate Neon branch, migrate it, and use that branch's database **and storage** credentials in Vercel's Preview environment. Do not mix production database settings with preview storage. Keep Vercel deployment protection enabled for previews.
+
+### Separate runtime and migration database roles
+
+See the [December 3 security validation checkpoint](releases/2026-12-03-security-validation.md) for completed test-branch checks, the confirmed live commit, and remaining rollout gaps. It is not confirmation of a Production rollout.
+
+1. Start on a disposable Neon branch with test data. Apply migrations as the schema owner. Keep the owner connection for migrations and maintenance.
+2. As the owner, provision a fresh login with SQL: `CREATE ROLE sketchlet_runtime LOGIN;` In a trusted interactive `psql` session use `\password sketchlet_runtime` to set a strong password without putting it in the SQL file or command history. Neon Console role creation grants broader privileges by default. See [Neon role management](https://neon.com/docs/manage/roles).
+3. In the same database, execute [runtime-role-grants.sql](../scripts/runtime-role-grants.sql) as the owner. It grants access to named application objects and rejects a login with inherited roles, schema/database creation privileges, object ownership, or excess effective public-table/column privileges (including grant options and audit modification). Checks and grants share one transaction: any failure rolls back the grants. If it fails on a legacy grant to `PUBLIC`, review who relies on that grant before changing it. This is an application-table allowlist, not a complete audit of extensions, other schemas, or every executable database function.
+   Apply the complete ordered migration set with the existing migration runner, not only `016_timed_moderation.sql`: the updated linking function in `009_merge_choices.sql` also needs replacing. Existing owner-login integration tests check the ordered set twice but do not verify runtime permissions.
+   On the disposable test branch only, open a SQL client authenticated as `sketchlet_runtime` and execute the entire [runtime-role-check.sql](../scripts/runtime-role-check.sql). It rejects owner sessions, exercises registration, avatars, drawings, timed publication/reporting, linking/transfers, groups, announcements, admin sessions, moderation, and audit insertion, then checks that object creation, table alteration, and audit updates/deletes fail. Test rows roll back; identity sequences may advance. It uses placeholder storage keys and does not exercise storage, HTTP handlers, or browsers. A successful SQL smoke check is necessary but does not replace the application checks below. Neither SQL script has been executed by the agent.
+4. Use the new login in Preview's pooled `DATABASE_URL`. Verify guest and signed-in submissions, account linking and transfers, avatars, group actions, timed play and publication, admin sign-in and moderation, and both public galleries. Connect as the runtime login and verify it cannot create objects in `public`, alter an app table, or delete an admin audit record. Run the migration and permission checks on the disposable branch before production rollout.
+5. After validation, apply migrations and provision the same grants on Production with a separate password, then update Production `DATABASE_URL` and redeploy. Keep the previous deployment and connection available for rollback. For migrations, supply the owner connection separately. The runtime login lacks the schema changes migrations require.
+
+### Firewall and storage checks
+
+In Vercel Firewall, inspect traffic to the drawing and timed image routes, `/api/timed/start`, and submission upload routes. Start rate-limit rules in log mode, then choose thresholds from observed traffic so gallery loading and shared networks still work. In the storage dashboard confirm the production bucket denies anonymous listing, reads, and writes. Verify an unsigned request for a known existing test object fails. Review the production key's bucket scope and keep Preview storage credentials separate.
 
 ## 5. Check the deployed URL
 

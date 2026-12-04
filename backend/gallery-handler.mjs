@@ -28,6 +28,12 @@ async function limit(owner, maximum = 40) {
     RETURNING request_count`;
   if(record.request_count>maximum)fail(429,'please wait a moment before trying again');
 }
+async function limitReport(req, owner) {
+  const network = networkLimitKey(req);
+  if (!network) fail(429,'please try again later');
+  await limit('report:' + network, 10);
+  await limit('report:' + owner, 5);
+}
 async function today() {
   const day = easternDate();
   const [record] = await sql`INSERT INTO sketchlet_prompts(day,title) VALUES (${day},${promptForDate(day)}) ON CONFLICT(day) DO UPDATE SET day=EXCLUDED.day RETURNING day::text,title`;
@@ -76,7 +82,8 @@ return async function handleApi(req, res, pathname) {
     }
     const url = new URL(req.url, origin);
     if (pathname.startsWith('/api/timed/')) {
-      await handleTimed(req,res,pathname,{sql,storage,bucket,owner,json,fail,body,imageBytes,sendImage}); return;
+      await handleTimed(req,res,pathname,{sql,storage,bucket,owner,json,fail,body,imageBytes,sendImage,
+        limitReport:() => limitReport(req,owner)}); return;
     }
     if (pathname === '/api/profile/avatar') {
       await handleAvatar(req,res,{sql,storage,bucket,owner}); return;
@@ -199,10 +206,7 @@ return async function handleApi(req, res, pathname) {
       const [, id, action] = match; if (!drawingIdPattern.test(id)) fail(404,'drawing not found');
       if (action === 'report' && req.method === 'POST') {
         const input = reportInput(await body(req));
-        const network = networkLimitKey(req);
-        if (!network) fail(429,'please try again later');
-        await limit('report:' + network, 10);
-        await limit('report:' + owner, 5);
+        await limitReport(req,owner);
         // Duplicate reports cannot inflate the queue; the first explanation is retained.
         const [drawing] = await sql`SELECT id FROM sketchlet_public_drawings WHERE id=${id}`;
         if (!drawing) fail(404,'drawing not found');

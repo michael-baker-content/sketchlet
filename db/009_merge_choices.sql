@@ -69,7 +69,8 @@ BEGIN
   DELETE FROM sketchlet_votes WHERE voter_hash=guest;
   -- Preserve the report history and deduplicate any future account report.
   DELETE FROM sketchlet_reports g USING sketchlet_reports a
-    WHERE g.reporter_hash=guest AND a.reporter_hash=account_owner AND a.drawing_id=g.drawing_id;
+    WHERE g.reporter_hash=guest AND a.reporter_hash=account_owner
+      AND (a.drawing_id=g.drawing_id OR a.timed_entry_id=g.timed_entry_id);
   UPDATE sketchlet_reports SET reporter_hash=account_owner WHERE reporter_hash=guest;
   INSERT INTO sketchlet_guest_links(guest_hash,account_id,linked_count,hidden_count) VALUES(guest,account_key,linked,hidden);
   RETURN jsonb_build_object('linked',linked,'hidden',hidden,'alreadyLinked',false);

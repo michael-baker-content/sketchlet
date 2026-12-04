@@ -27,7 +27,7 @@ Each published drawing has its own shareable link, where you can return to see i
 
 ## three little drawings
 
-The separate **three little drawings** game at `/timed` offers three three-minute rounds: a subject, then an action, then another twist. Pause whenever you need; between rounds, keep your drawing or start fresh. Review all three together, download a share card, or explicitly publish to the separate timed gallery. Each daily trio is independent of your regular daily submission. See [timed mode behavior and release checks](docs/TIMED-MODE.md).
+The separate **three little drawings** game at `/timed` offers three three-minute rounds: a subject, then an action, then another twist. Pause whenever you need, or tap the white flag beside the timer to save your drawing and finish the round early. Between rounds, keep your drawing or start fresh. Review all three together, download a share card, or explicitly publish to the separate timed gallery. Each daily trio is independent of your regular daily submission. See [timed mode behavior and release checks](docs/TIMED-MODE.md).
 
 Its unfinished session saves on this device and can be finished after midnight, attached to the original prompt date. Each started day has the same stored prompt progression for everyone. Timed participation remains separate from untimed submissions and streaks.
 

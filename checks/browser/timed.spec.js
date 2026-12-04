@@ -72,8 +72,10 @@ test('timed game pauses, recovers, preserves round snapshots and publishes one t
   const first=(await saved(page)).images[0];await page.getByLabel('start fresh',{exact:true}).check();
   await startOrResume(page);
   expect((await saved(page)).document.strokes).toHaveLength(0);await draw(page);
-  await expireRound(page,'between');
+  await page.getByRole('button',{name:'pause',exact:true}).click();
+  await page.getByRole('button',{name:'finish round early',exact:true}).click();
   await expect(page.locator('.timed-content h2')).toHaveText(entry.prompts[2]);
+  expect((await saved(page)).images[1]).toMatch(/^data:image\/png;base64,/);
   await startOrResume(page);
   expect((await saved(page)).document.strokes.length).toBeGreaterThan(0);
   await expireRound(page,'complete');

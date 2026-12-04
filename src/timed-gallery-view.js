@@ -1,6 +1,7 @@
 import { timedSequence, timedEntryHeader } from './timed-view.js';
 import { downloadTimedCard, shareTimedCard } from './timed-card.js';
 import { setCloseIcon } from './close-button.js';
+import { openReport } from './report-dialog.js';
 
 let groupNumber=0;
 export function openTimedEntry(entry,trigger) {
@@ -23,6 +24,10 @@ export function openTimedEntry(entry,trigger) {
   action('copy link',async()=>{await navigator.clipboard.writeText(new URL(entry.url,location.origin).href);if(dialog.open)status.textContent='link copied';});
   action('download card',()=>downloadTimedCard(entry));
   action('share image',()=>shareTimedCard(entry));
+  const report = document.createElement('button');
+  report.type = 'button'; report.className = 'web-button site-button'; report.textContent = 'report trio';
+  report.onclick = () => openReport({ id:entry.id, prompt:entry.prompts[2] },report,{ timed:true });
+  actions.append(report);
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
   document.body.append(dialog);dialog.showModal();

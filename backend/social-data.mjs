@@ -4,8 +4,8 @@ import { neon } from '@neondatabase/serverless';
 const sql = neon(process.env.DATABASE_URL);
 export async function socialTrio(id) {
   const [row]=await sql`SELECT e.id,e.prompt_day::text AS date,e.prompts,p.display_name AS name
-    FROM sketchlet_timed_entries e LEFT JOIN sketchlet_profiles p ON p.owner_hash=e.owner_hash
-    WHERE e.id=${id}::uuid AND e.published_at IS NOT NULL`;
+    FROM sketchlet_public_timed_entries e LEFT JOIN sketchlet_profiles p ON p.owner_hash=e.owner_hash
+    WHERE e.id=${id}::uuid`;
   return row || null;
 }
 export async function socialAnnouncements() {

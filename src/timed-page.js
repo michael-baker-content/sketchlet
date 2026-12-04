@@ -39,10 +39,17 @@ const timerStatus = element('span');timerStatus.setAttribute('role','status');ti
 clock = element('span',clockLabel(ROUND_MS),'timed-clock'); clock.setAttribute('role','timer'); clock.setAttribute('aria-label','time remaining'); clock.setAttribute('aria-live','off');
 pauseButton = element('button','pause','web-button site-button'); pauseButton.type='button';
 pauseButton.onclick = () => { if(session.phase==='running') pause(); else resume().catch(report); };
+const finishButton = element('button',null,'web-button site-button timed-finish-round');
+finishButton.type = 'button';
+finishButton.setAttribute('aria-label','finish round early');
+finishButton.title = 'finish round early';
+finishButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 5c5-4 9 4 15 0v10c-6 4-10-4-15 0" fill="#fff"/></svg>';
+finishButton.onclick = () => finishRound({early:timeLeft()>0}).catch(report);
 clockFace.append(clockCaption,clock);
-timerBar.append(clockFace,pauseButton,clockTrack,timerStatus);
+timerBar.append(clockFace,pauseButton,finishButton,clockTrack,timerStatus);
 function showClock() {
   timerBar.hidden = !session || !['running','paused'].includes(session.phase);
+  finishButton.disabled = timerBar.hidden;
   if(!session)return;
   const remaining=timeLeft();
   const label=clockLabel(remaining);if(clock.textContent!==label)clock.textContent=label;
@@ -76,19 +83,22 @@ async function resume() {
   editor.lockDrawing(false); notice.textContent=''; showClock();
   } finally {resuming=false;}
 }
-async function finishRound() {
+async function finishRound({ early = false } = {}) {
   if(!session || !['running','paused'].includes(session.phase))return;
   session.remaining=0; editor.lockDrawing(true);
   const image = editor.timedImage(); session.images[session.round]=image;
   if(session.round===2) session.phase='complete';
   else { session.round++; session.phase='between'; session.remaining=ROUND_MS; }
+  finishButton.disabled = true;
   let saveError;
   try { await persist(); } catch(error) { saveError=error; }
   $('.drawing-focus[open]')?.close();
   $('.studio').hidden=true; $('.intro').hidden=true; timerBar.hidden=true;
-  notice.textContent='time’s up!';
-  content.replaceChildren(element('h2','time’s up!','timed-times-up'));
-  await new Promise(resolve => setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900));
+  if (!early) {
+    notice.textContent='time’s up!';
+    content.replaceChildren(element('h2','time’s up!','timed-times-up'));
+    await new Promise(resolve => setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900));
+  }
   renderSession();
   const heading=content.querySelector('h2') || title;heading.tabIndex=-1;heading.focus({preventScroll:true});
   if(saveError)report(new Error(session.phase==='complete' ? 'could not save this trio on your device. Keep this page open and download your card.' : 'could not save this round on your device. Keep this page open and free some storage before continuing.'));
@@ -150,6 +160,7 @@ function showStudio() {
   editor.lockDrawing(session.phase!=='running'); moveClock();showClock();
 }
 async function openEntry(next) {
+  if(next.removed)throw new Error(next.reason || 'this trio was removed from the gallery.');
   if(next.published) { location.assign(next.url);return; }
   if(!navigator.locks)throw new Error('this browser cannot safely protect a timed game across tabs. Please use a current browser.');
   const acquired = await new Promise((resolve,reject)=>{
@@ -186,7 +197,8 @@ async function start() {
   today=await api('/api/timed/today');
   content.replaceChildren(element('p','Three drawings. Three minutes each. One idea that grows with every round.','reading-copy'));
   const current=today.entries.find(item=>item.date===today.date);
-  if(current)button(current.published?'see today’s trio':'continue today’s game',()=>openEntry(current));
+  if(current?.removed)content.append(element('p',current.reason || 'today’s trio was removed from the gallery.','reading-copy'));
+  else if(current)button(current.published?'see today’s trio':'continue today’s game',()=>openEntry(current));
   else button('play today',async()=>{await openDraftCheck();const next=await api('/api/timed/start',{});await openEntry(next);});
   for(const older of today.entries.filter(item=>item.date!==today.date))button(`continue ${older.date}`,()=>openEntry(older));
   content.append(element('p','Unfinished games stay on this device. Finish with the guest or account you start with.','reading-copy'));

@@ -982,7 +982,7 @@ test('admin review hides, restores, and resolves independently with private note
   await dialog.getByLabel('removal reason (visible to creator)',{exact:true}).selectOption('spam');
   await dialog.getByLabel('private note (optional)').fill('reviewed privately');
   await dialog.getByRole('button',{name:'apply action'}).click();
-  await expect(dialog.getByRole('status')).toContainText('reports remain open');
+  await expect(dialog.getByRole('status')).toHaveText('saved. report status unchanged.');
   await expect(page.locator('.admin-review-card')).toContainText('hidden');
   expect(resolved).toBe(false);
   expect(writes[0]).toEqual({body:{action:'hide',reason:'spam',note:'reviewed privately'},csrf:'review-csrf'});
@@ -993,6 +993,94 @@ test('admin review hides, restores, and resolves independently with private note
   await dialog.getByRole('button',{name:'apply action'}).click();
   await expect(dialog.getByRole('status')).toHaveText('report resolved.');
   await expect(page.locator('.admin-review-card')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'close',exact:true}).click();
+  expect(errors).toEqual([]);
+});
+
+test('timed admin review keeps visibility and report status separate, including resolved reports', async ({ page }) => {
+  // Stateful API mocks check UI requests and feedback, not database permissions or SQL behavior.
+  const writes=[];let visibility='public',reportStatus='open';
+  const {requests,errors}=await fixture(page, {
+    '/api/admin/status':route => route.fulfill({json:{configured:true,authenticated:true,login:'artist',csrf:'timed-review-csrf'}}),
+    '/api/admin/activity':route => route.fulfill({json:{actions:[]}}),
+    '/api/admin/reports':route => {
+      const filter=new URL(route.request().url()).searchParams.get('filter');
+      return route.fulfill({json:{items:filter===reportStatus?[{id:'1',timed_entry_id:id,prompt:'a singing frog',date:drawing.date,
+        display_name:'tester',category:'spam',status:reportStatus,drawing_status:visibility}]:[],next:null}});
+    },
+    ...Object.fromEntries([0,1,2].map(index => [`/api/admin/timed/${id}/image/${index}`,
+      route => route.fulfill({contentType:'image/png',body:pixel})])),
+    [`/api/admin/timed/${id}/moderate`]:route => {
+      const body=route.request().postDataJSON();
+      writes.push({action:body.action,csrf:route.request().headers()['x-csrf-token']});
+      visibility=body.action==='hide'?'hidden':'public';
+      return route.fulfill({json:{saved:true}});
+    },
+    '/api/admin/reports/1/resolve':route => {
+      writes.push({action:'resolve',csrf:route.request().headers()['x-csrf-token']});
+      reportStatus='resolved';
+      return route.fulfill({json:{saved:true}});
+    },
+  });
+  await page.goto('/admin');
+  const card=page.locator('.admin-review-card');
+  await card.locator('summary').click();
+  await page.getByRole('button',{name:'review trio',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'review trio'});
+  const action=dialog.getByLabel('action',{exact:true});
+  const submit=dialog.getByRole('button',{name:'apply action'});
+  const status=dialog.getByRole('status');
+  await expect(dialog).toContainText('Hiding or restoring changes visibility, not report status. Resolving a report does not change visibility.');
+  await expect(dialog.locator('img')).toHaveCount(3);
+  for (const index of [0,1,2]) {
+    const image=dialog.getByRole('img',{name:`round ${index+1}`,exact:true});
+    await expect(image).toHaveAttribute('src',`/api/admin/timed/${id}/image/${index}`);
+    await expect(image).toHaveJSProperty('naturalWidth',1);
+  }
+  await expect(action.locator('option[value="clear_name"]')).toHaveCount(0);
+  await dialog.getByLabel('removal reason (visible to creator)',{exact:true}).selectOption('spam');
+
+  await submit.click();
+  await expect(status).toHaveText('saved. report status unchanged.');
+  await expect(card).toContainText('hidden');
+  await expect(card).toContainText('open report: spam');
+  expect(writes.map(write=>write.action)).toEqual(['hide']);
+
+  await action.selectOption('restore');
+  await submit.click();
+  await expect(status).toHaveText('saved. report status unchanged.');
+  await expect(card).toContainText('public');
+  await expect(card).toContainText('open report: spam');
+
+  // Resolve while hidden so an accidental restore would be visible in the resolved list.
+  await action.selectOption('hide');
+  await submit.click();
+  await expect(card).toContainText('hidden');
+  await action.selectOption('resolve');
+  await submit.click();
+  await expect(status).toHaveText('report resolved.');
+  await expect(card).toHaveCount(0);
+  await dialog.getByRole('button',{name:'close',exact:true}).click();
+  await page.getByLabel('show',{exact:true}).selectOption('resolved');
+  await expect(card).toContainText('hidden');
+  await expect(card).toContainText('resolved report: spam');
+
+  await card.locator('summary').click();
+  await page.getByRole('button',{name:'review trio',exact:true}).click();
+  await expect(action.locator('option[value="resolve"]')).toHaveCount(0);
+  await expect(action).toHaveValue('restore');
+  await submit.click();
+  await expect(status).toHaveText('saved. report status unchanged.');
+  await expect(card).toContainText('public');
+  await expect(card).toContainText('resolved report: spam');
+  await action.selectOption('hide');
+  await dialog.getByLabel('removal reason (visible to creator)',{exact:true}).selectOption('spam');
+  await submit.click();
+  await expect(status).toHaveText('saved. report status unchanged.');
+  await expect(card).toContainText('hidden');
+  await expect(card).toContainText('resolved report: spam');
+  expect(writes).toEqual(['hide','restore','hide','resolve','restore','hide'].map(action=>({action,csrf:'timed-review-csrf'})));
+  expect(requests.some(path=>path.startsWith('/api/admin/drawings/'))).toBe(false);
   await dialog.getByRole('button',{name:'close',exact:true}).click();
   expect(errors).toEqual([]);
 });

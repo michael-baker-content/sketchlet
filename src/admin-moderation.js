@@ -96,6 +96,9 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
       action.value = 'hide';
       dialog.querySelector('form .muted').textContent = 'This drawing was excluded during account linking. Its merge reason is retained separately from moderation. Moderation cannot restore it.';
     }
+    const reportHelp = document.createElement('p'); reportHelp.className = 'muted';
+    reportHelp.textContent = 'Hiding or restoring changes visibility, not report status. Resolving a report does not change visibility.';
+    form.insertBefore(reportHelp,form.querySelector('#review-result'));
     if ((item.drawing_id || item.timed_entry_id) && item.status === 'open') action.add(new Option('resolve this report','resolve'));
     function sync() {
       dialog.querySelector('#reason-field').hidden = action.value !== 'hide';
@@ -121,7 +124,7 @@ export function mountModeration(root, { request, onExpired, onSaved }) {
         await request(chosen === 'resolve' ? `reports/${item.id}/resolve` : `${target}/${id}/moderate`, {
           method:'POST', body:{ action:chosen,reason:reason.value,note },
         });
-        result.textContent = chosen === 'resolve' ? 'report resolved.' : 'saved. reports remain open until you resolve them.';
+        result.textContent = chosen === 'resolve' ? 'report resolved.' : 'saved. report status unchanged.';
         if (chosen === 'resolve') { action.querySelector('[value="resolve"]').remove(); action.value = 'restore'; }
         if (chosen === 'hide' || chosen === 'restore') item.drawing_status = chosen === 'hide' ? 'hidden' : 'public';
         await load(); await onSaved();

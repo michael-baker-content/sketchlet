@@ -1,4 +1,4 @@
-import { COLORS, BACKGROUND_COLORS, colorEntry, BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, validBrushSize, CANVAS_SIZE, createDocument, draftKey, restoreDraft, validDocument, History } from './model.js';
+import { COLORS, BACKGROUND_COLORS, DEFAULT_INK_COLOR, colorEntry, BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, validBrushSize, CANVAS_SIZE, createDocument, draftKey, restoreDraft, validDocument, History } from './model.js';
 import { BRUSH_SHAPES, DRAWING_TOOLS, createBrushRenderer, roughVertices } from './brushes.js';
 import { fillRuns, drawFill } from './fill.js';
 import { openDraftDatabase, readDraft } from './draft-storage.js';
@@ -35,7 +35,7 @@ async function prepareImageStroke(stroke) {
   if (image.naturalWidth !== CANVAS_SIZE || image.naturalHeight !== CANVAS_SIZE) throw new Error('could not restore the free-draw image');
   imageStrokes.set(stroke,image);
 }
-let tool = 'brush', color = COLORS[0].value, size = 14, brushStyle = 'brush', brushShape = 'circle';
+let tool = 'brush', color = DEFAULT_INK_COLOR, size = 14, brushStyle = 'brush', brushShape = 'circle';
 const toolSizes = new Map();
 const sizeKey = () => tool === 'eraser' ? 'eraser' : brushStyle;
 function restoreToolSize() { size = toolSizes.get(sizeKey()) ?? 14; }

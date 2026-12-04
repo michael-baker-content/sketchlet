@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { drawingIdFromPath, drawingPath, trioIdFromPath, trioPath } from '../src/drawing-links.js';
 import { formatPromptDate } from '../src/prompts.js';
 import { drawingCaption } from '../src/text-format.js';
+import { ROUND_MINUTES } from '../src/timed-game.js';
 import { renderPageShell } from './page-shell.mjs';
 import { publicPageFile } from './public-files.mjs';
 import { informationPage } from './information-pages.mjs';
@@ -101,7 +102,7 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
     if (/^\/timed(?:-gallery)?(?:\/|\.html)?$/.test(path)) {
       const gallery = path.startsWith('/timed-gallery');
       const file = gallery ? 'timed-gallery.html' : 'timed.html';
-      const html = renderPageShell(file).replace(/<title>[\s\S]*?<\/title>/,socialTags({path:gallery?'/timed-gallery':'/timed',title:gallery?'timed gallery — sketchlet':'three little drawings — sketchlet',description:'Three drawings. Three minutes each. One idea that grows with every round.'},origin));
+      const html = renderPageShell(file).replace(/<title>[\s\S]*?<\/title>/,socialTags({path:gallery?'/timed-gallery':'/timed',title:gallery?'timed gallery - sketchlet':'three little drawings - sketchlet',description:`Three drawings. ${ROUND_MINUTES} minutes each. One idea that grows with every round.`},origin));
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
       res.end(req.method === 'HEAD' ? undefined : html);return;
     }
@@ -154,7 +155,7 @@ export async function handlePublicPage(req, res, url, dependencies = {}) {
     const id = drawingIdFromPath(path);
     const date = path.replace(/\/$/, '') === '/gallery' ? url.searchParams.get('date') : null;
     let meta = { path: '/', title: 'sketchlet - a little drawing every day',
-      description: 'Three drawings. Three minutes each. Play today’s timed game, or choose untimed drawing and free draw.' };
+      description: `Three drawings. ${ROUND_MINUTES} minutes each. Play today's timed game, or choose untimed drawing and free draw.` };
     let row = null;
     if (id) {
       row = await deps.drawing(id);

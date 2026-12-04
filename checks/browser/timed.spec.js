@@ -59,7 +59,9 @@ test('timed game pauses, recovers, preserves round snapshots and publishes one t
   await expect(page.getByRole('navigation',{name:'footer navigation'}).getByRole('link',{name:'gallery',exact:true})).toHaveAttribute('href','/gallery');
   await expect(page.locator('.timed-content h2')).toHaveText(entry.prompts[0]);
   await expect(page.getByText(entry.prompts[1],{exact:true})).toHaveCount(0);
-  await startOrResume(page);await draw(page);
+  await startOrResume(page);
+  await expect(page.locator('.timed-clock')).toHaveText('5:00');
+  await draw(page);
   await page.clock.fastForward(30000);await page.getByRole('button',{name:'pause',exact:true}).click();
   const paused=await page.locator('.timed-clock').textContent();await page.clock.fastForward(60000);
   await expect(page.locator('.timed-clock')).toHaveText(paused);
@@ -171,22 +173,47 @@ test('unavailable local storage does not consume the daily game',async({page})=>
   expect(state.started).toBe(false);
 });
 
-test('older two-minute drafts gain one minute exactly once when reopened',async({page})=>{
+test('completed older timed snapshots stay complete when the round duration increases',async({page})=>{
   await fixture(page);await page.goto(`${origin}/timed`);
   await page.getByRole('button',{name:'play today',exact:true}).click();
   await expect(page.locator('.timed-content h2')).toHaveText(entry.prompts[0]);
-  await page.evaluate(async id=>{
-    const {openDraftDatabase}=await import('/src/draft-storage.js'),db=await openDraftDatabase();
-    await new Promise((resolve,reject)=>{
-      const tx=db.transaction('drafts','readwrite'),store=tx.objectStore('drafts'),key=`timed-session-v1:${id}`;
-      const request=store.get(key);
-      request.onsuccess=()=>{const record=request.result;delete record.roundMs;record.phase='paused';record.remaining=90000;store.put(record,key);};
-      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
-    });
-  },id);
-  for(let i=0;i<2;i++) {
-    await page.reload();await page.getByRole('button',{name:'continue today’s game',exact:true}).click();
-    await expect(page.locator('.timed-clock')).toHaveText('2:30');
-    expect((await saved(page)).roundMs).toBe(ROUND_MS);
-  }
+  const image=`data:image/png;base64,${pixel.toString('base64')}`;
+  const restored=await page.evaluate(async({id,image})=>{
+    const {loadTimedSession,saveTimedSession}=await import('/src/timed-storage.js');
+    const record=await loadTimedSession(id);
+    await saveTimedSession({...record,phase:'complete',round:2,remaining:0,roundMs:180000,images:[image,image,image]});
+    const first=await loadTimedSession(id),second=await loadTimedSession(id);
+    return [first,second].map(({phase,round,remaining,images})=>({phase,round,remaining,images}));
+  },{id,image});
+  expect(restored).toEqual([0,1].map(()=>({phase:'complete',round:2,remaining:0,images:[image,image,image]})));
 });
+
+for(const previous of [
+  {label:'two-minute',roundMs:null,expected:'4:30'},
+  {label:'three-minute',roundMs:180000,expected:'3:30'},
+]) {
+  test(`older ${previous.label} drafts gain only the additional time once when reopened`,async({page})=>{
+    await fixture(page);await page.goto(`${origin}/timed`);
+    await page.getByRole('button',{name:'play today',exact:true}).click();
+    await expect(page.locator('.timed-content h2')).toHaveText(entry.prompts[0]);
+    await page.evaluate(async ({id,roundMs})=>{
+      const {openDraftDatabase}=await import('/src/draft-storage.js'),db=await openDraftDatabase();
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('drafts','readwrite'),store=tx.objectStore('drafts'),key=`timed-session-v1:${id}`;
+        const request=store.get(key);
+        request.onsuccess=()=>{
+          const record=request.result;
+          if(roundMs===null)delete record.roundMs;else record.roundMs=roundMs;
+          record.phase='paused';record.remaining=90000;store.put(record,key);
+        };
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+      });
+    },{id,roundMs:previous.roundMs});
+    for(let i=0;i<2;i++) {
+      await page.reload();
+      await page.getByRole('button',{name:/continue today.s game/}).click();
+      await expect(page.locator('.timed-clock')).toHaveText(previous.expected);
+      expect((await saved(page)).roundMs).toBe(ROUND_MS);
+    }
+  });
+}

@@ -27,7 +27,7 @@ Each published drawing has its own shareable link, where you can return to see i
 
 ## three little drawings
 
-The separate **three little drawings** game at `/timed` offers three three-minute rounds: a subject, then an action, then another twist. Pause whenever you need, or tap the white flag beside the timer to save your drawing and finish the round early. Between rounds, keep your drawing or start fresh. Review all three together, download a share card, or explicitly publish to the separate timed gallery. Each daily trio is independent of your regular daily submission. See [timed mode behavior and release checks](docs/TIMED-MODE.md).
+The separate **three little drawings** game at `/timed` offers three five-minute rounds: a subject, then an action, then another twist. Pause whenever you need, or tap the white flag beside the timer to save your drawing and finish the round early. Between rounds, keep your drawing or start fresh. Review all three together, download a share card, or explicitly publish to the separate timed gallery. Each daily trio is independent of your regular daily submission. See [timed mode behavior and release checks](docs/TIMED-MODE.md).
 
 Its unfinished session saves on this device and can be finished after midnight, attached to the original prompt date. Each started day has the same stored prompt progression for everyone. Timed participation remains separate from untimed submissions and streaks.
 
@@ -46,6 +46,8 @@ The canvas is square, with a 1200 × 1200 pixel export and support for mouse, to
 | shape | circle, square, and rough |
 | drawing tools | brush, marker, pencil, spray, line, fill, dashed, dotted |
 | second thoughts | eraser, undo, redo, and an undoable clear |
+
+Ink and background controls share one palette order: white-ish and black-ish neutrals first, then earth tones, then ROYGBIV hue families. Each family runs from light to dark. The same 24 color values remain available, including in older drawings.
 
 Shapes work across every brush style and the eraser. Marker strokes are translucent, pencil grain builds up as you draw over it, and spray scatters small shaped dots that scale continuously with the size slider. Previously saved strokes up to size 120 remain readable even though the current slider stops at 96.
 

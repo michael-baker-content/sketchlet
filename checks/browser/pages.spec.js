@@ -1495,13 +1495,14 @@ test('mobile color menus keep close accessible while scrolling the complete pale
     const close=menu.getByRole('button',{name:'close colors'});
     const before=await close.boundingBox();
     const last=menu.locator('.color-menu-option').last();
+    const lastColorName=(await last.innerText()).trim();
     await last.scrollIntoViewIfNeeded();
     const after=await close.boundingBox();
     expect(Math.abs(after.y-before.y)).toBeLessThan(1);
     expect(after.y).toBeGreaterThanOrEqual(0);
     expect(after.y+after.height).toBeLessThanOrEqual(650);
     await last.click();
-    await expect(page.locator('[data-color-menu="background"]:visible')).toHaveAttribute('aria-label','background: black');
+    await expect(page.locator('[data-color-menu="background"]:visible')).toHaveAttribute('aria-label',`background: ${lastColorName}`);
     if(fullScreen)expect(await page.locator('.drawing-focus').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
   }
   expect(errors).toEqual([]);

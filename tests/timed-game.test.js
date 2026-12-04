@@ -15,13 +15,14 @@ test('daily prompt expansions are deterministic, cumulative and independently re
   for(const day of ['2026-02-30','2026-13-01','yesterday','2026-1-1'])assert.throws(()=>timedPrompts(day));
 });
 test('countdown derives elapsed time rather than counting callbacks and clamps at zero',()=>{
-  assert.equal(remainingTime(ROUND_MS,1000,31000),150000);
+  assert.equal(ROUND_MS,300000);
+  assert.equal(remainingTime(ROUND_MS,1000,31000),270000);
   assert.equal(remainingTime(500,1000,100000),0);
   assert.equal(remainingTime(500,1000,900),500);
-  assert.equal(clockLabel(ROUND_MS),'3:00');assert.equal(clockLabel(1),'0:01');assert.equal(clockLabel(0),'0:00');
+  assert.equal(clockLabel(ROUND_MS),'5:00');assert.equal(clockLabel(1),'0:01');assert.equal(clockLabel(0),'0:00');
   // Pausing records the remaining time; a new monotonic start excludes the break.
   const paused=remainingTime(ROUND_MS,1000,31000);
-  assert.equal(remainingTime(paused,900000,910000),140000);
+  assert.equal(remainingTime(paused,900000,910000),260000);
 });
 test('timed drafts cannot collide with daily or practice drafts',()=>{
   assert.equal(new Set([draftKey('2026-11-01'),draftKey('free-draw'),draftKey('timed:2026-11-01')]).size,3);

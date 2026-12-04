@@ -4,23 +4,25 @@ export const CANVAS_SIZE = 1200;
 export const BRUSH_SIZE_MIN = 5;
 export const BRUSH_SIZE_MAX = 96;
 export const validBrushSize = size => Number.isInteger(size) && size >= BRUSH_SIZE_MIN && size <= BRUSH_SIZE_MAX;
+export const DEFAULT_INK_COLOR = '#343044';
 // Preserve strokes saved while the slider allowed sizes up to 120.
 const validSavedBrushSize = size => Number.isInteger(size) && size >= BRUSH_SIZE_MIN && size <= 120;
 export const COLORS = [
-  { name: 'Midnight', value: '#343044' }, { name: 'Paper', value: '#FFFFFF' },
-  { name: 'Lilac', value: '#B39ADB' }, { name: 'Rose', value: '#EAA3B7' },
-  { name: 'Peach', value: '#F1B58D' }, { name: 'Yellow', value: '#FFE34D' },
-  { name: 'Mint', value: '#9ACAB2' }, { name: 'Sky', value: '#93BCE0' },
-  { name: 'Black', value: '#17151C' }, { name: 'Green', value: '#55D65A' },
-  { name: 'Navy', value: '#24365B' }, { name: 'Plum', value: '#58345F' },
-  { name: 'Magenta', value: '#F044A5' }, { name: 'Forest', value: '#285343' },
-  { name: 'Teal', value: '#236B70' }, { name: 'Brown', value: '#684635' },
-  { name: 'Red', value: '#CE4949' }, { name: 'Orange', value: '#FF9638' },
-  { name: 'Cyan', value: '#29CDE0' },
-  { name: 'Blue', value: '#4B79C2' }, { name: 'Purple', value: '#8559AE' },
-  { name: 'Cream', value: '#FFF3D2' },
-  { name: 'Pale blue', value: '#E3F2FC' },
+  // Whites/grays and near-blacks first, then earth tones, each light to dark.
+  { name: 'Paper', value: '#FFFFFF' }, { name: 'Cream', value: '#FFF3D2' },
   { name: 'Light gray', value: '#E2E2E2' },
+  { name: 'Midnight', value: '#343044' }, { name: 'Black', value: '#17151C' },
+  { name: 'Peach', value: '#F1B58D' }, { name: 'Brown', value: '#684635' },
+  // ROYGBIV families, light to dark within each family. Magenta is red-violet.
+  { name: 'Rose', value: '#EAA3B7' }, { name: 'Red', value: '#CE4949' },
+  { name: 'Orange', value: '#FF9638' }, { name: 'Yellow', value: '#FFE34D' },
+  { name: 'Mint', value: '#9ACAB2' }, { name: 'Green', value: '#55D65A' },
+  { name: 'Forest', value: '#285343' },
+  { name: 'Pale blue', value: '#E3F2FC' }, { name: 'Cyan', value: '#29CDE0' },
+  { name: 'Sky', value: '#93BCE0' }, { name: 'Blue', value: '#4B79C2' },
+  { name: 'Teal', value: '#236B70' }, { name: 'Navy', value: '#24365B' },
+  { name: 'Lilac', value: '#B39ADB' }, { name: 'Magenta', value: '#F044A5' },
+  { name: 'Purple', value: '#8559AE' }, { name: 'Plum', value: '#58345F' },
 ];
 const LEGACY_COLORS = [
   {name:'Butter',value:'#F3D77F'}, {name:'Charcoal',value:'#4B4854'},
@@ -30,8 +32,7 @@ const LEGACY_COLORS = [
 ];
 const savedColors = new Map([...COLORS,...LEGACY_COLORS].map(entry => [entry.value,entry]));
 export const colorEntry = value => savedColors.get(value);
-const backgroundOrder = ['Paper','Cream','Pale blue','Light gray','Mint','Sky','Peach','Rose','Lilac','Yellow','Green','Cyan','Magenta','Orange','Red','Blue','Purple','Brown','Teal','Forest','Navy','Plum','Midnight','Black'];
-export const BACKGROUND_COLORS = backgroundOrder.map(name => COLORS.find(entry => entry.name === name));
+export const BACKGROUND_COLORS = [...COLORS];
 export function createDocument() { return { background: '#FFFFFF', strokes: [] }; }
 export function draftKey(day) {
   if (/^timed:\d{4}-\d{2}-\d{2}$/.test(day)) return day;

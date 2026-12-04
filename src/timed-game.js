@@ -1,4 +1,5 @@
-export const ROUND_MS = 180000;
+export const ROUND_MINUTES = 5;
+export const ROUND_MS = ROUND_MINUTES * 60 * 1000;
 // Explicitly authored expansions keep every stage drawable and grammatically coherent.
 export const TIMED_PROMPTS = [
   ['a frog', 'a frog riding a bicycle', 'a frog riding a bicycle in a thunderstorm'],

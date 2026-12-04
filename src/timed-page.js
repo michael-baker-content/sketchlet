@@ -2,7 +2,7 @@ import { api } from './api-client.js';
 import { loadEditor } from './editor-loader.js';
 import { revealPage, startupError } from './page-startup.js';
 import { createDocument } from './model.js';
-import { ROUND_MS, clockLabel, remainingTime } from './timed-game.js';
+import { ROUND_MS, ROUND_MINUTES, clockLabel, remainingTime } from './timed-game.js';
 import { loadTimedSession, saveTimedSession, checkTimedStorage } from './timed-storage.js';
 import { downloadTimedCard, shareTimedCard } from './timed-card.js';
 import { submissionFits } from './upload-limits.js';
@@ -134,7 +134,7 @@ function renderSession() {
   if(session.phase==='between') {
     title.textContent=`round ${session.round+1} of 3`;
     if(session.round)content.append(timedFigure(session.images[session.round-1],entry.prompts[session.round-1],session.round-1));
-    content.append(element('h2',entry.prompts[session.round]),element('p','Three minutes. Pause whenever you need.','reading-copy'));
+  content.append(element('h2',entry.prompts[session.round]),element('p',`${ROUND_MINUTES} minutes. Pause whenever you need.`,'reading-copy'));
     let choice;
     if(session.round) {
       const field=element('fieldset');field.append(element('legend','your next canvas'));
@@ -195,7 +195,7 @@ async function openEntry(next) {
 let today;
 async function start() {
   today=await api('/api/timed/today');
-  content.replaceChildren(element('p','Three drawings. Three minutes each. One idea that grows with every round.','reading-copy'));
+  content.replaceChildren(element('p',`Three drawings. ${ROUND_MINUTES} minutes each. One idea that grows with every round.`,'reading-copy'));
   const current=today.entries.find(item=>item.date===today.date);
   if(current?.removed)content.append(element('p',current.reason || 'today’s trio was removed from the gallery.','reading-copy'));
   else if(current)button(current.published?'see today’s trio':'continue today’s game',()=>openEntry(current));

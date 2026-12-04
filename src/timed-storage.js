@@ -37,7 +37,7 @@ export async function loadTimedSession(id) {
       record.images.some(image => typeof image !== 'string' || !image.startsWith('data:image/png;base64,'))) {
     throw new Error('this saved timed game could not be restored. Your other drawings are unchanged.');
   }
-  // Older two-minute drafts keep their elapsed time when the round limit grows.
+  // Older two- and three-minute drafts keep elapsed time when the limit grows.
   const previousRoundMs=record.roundMs ?? 120000;
   if(record.phase!=='complete')record.remaining=Math.min(ROUND_MS,record.remaining+Math.max(0,ROUND_MS-previousRoundMs));
   record.roundMs=ROUND_MS;

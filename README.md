@@ -135,7 +135,7 @@ Sketchlet is an early version. Optional accounts, reviewed guest-drawing transfe
 
 The `/admin` page supports owner-only GitHub sign-in, submission and report review, reversible drawing removal, display-name clearing, and an activity log. Visitors can report drawings without logging in. Hidden drawings remain that day's submission and cannot be replaced. Guest restrictions, prompt management, and email alerts are still planned.
 
-Untimed gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five untimed drawings; your personal gallery loads in pages of 24. The timed gallery loads 24 entries at a time and merges them into date/prompt groups. Timed reporting and admin moderation are implemented; timed ratings, profile-gallery integration, and guest-work transfers remain future work.
+Untimed gallery browsing currently covers up to 90 prompt dates and 200 drawings per prompt. Your profile previews five untimed drawings; your personal gallery loads in pages of 24. Profile also has a separate **your timed drawings** section for the active guest or signed-in account, loading published trios five at a time with the shared gallery cards and sharing controls. Hidden trios show an owner notice without images or sharing. The public timed gallery loads 24 entries at a time and merges them into date/prompt groups. Timed reporting and admin moderation are implemented; timed ratings and timed guest-work transfers remain future work.
 
 ## keeping the pencils sharp
 

@@ -10,6 +10,7 @@ PUBLIC_FILES.push('src/admin-announcements.js','src/announcement-format.js');
 PUBLIC_FILES.push('src/page-background.js');
 PUBLIC_FILES.push('src/site-header.js');
 PUBLIC_FILES.push('src/profile-groups.js');
+PUBLIC_FILES.push('src/profile-timed.js');
 PUBLIC_FILES.push('src/free-draw-page.js', 'src/editor-loader.js');
 PUBLIC_FILES.push('src/untimed-page.js','src/gallery-hub.js');
 PUBLIC_FILES.push('src/timed-gallery-view.js');

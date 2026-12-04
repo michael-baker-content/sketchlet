@@ -2,6 +2,7 @@ import { loadAccountClient, accountRequest, accountReturnUrl, rememberAccount } 
 import { revealPage, startupError } from './page-startup.js';
 import { counted } from './text-format.js';
 import { mountProfileDetails } from './profile-details.js';
+import { mountProfileTimed } from './profile-timed.js';
 import { api } from './api-client.js';
 import { mountGuestTransfer } from './guest-transfer.js';
 import { linkingNotice, renderMergeReview } from './merge-review.js';
@@ -32,7 +33,7 @@ async function start() {
           <p><button class="web-button site-button danger" type="submit">link guest work</button></p>
         </form>
       </section>
-      <p id="guest-link-help">While signed in, new drawings and ratings belong to your account. Existing guest work stays separate until you confirm linking. Unfinished drafts stay on this device. Account photos sync privately; browser photos are uploaded only when you choose to save them to your account.</p>
+      <p id="guest-link-help">While signed in, new drawings and ratings belong to your account. Existing untimed guest drawings stay separate until you confirm linking. Timed guest trios cannot be linked or transferred yet; view them while continuing as a guest in the original browser. Unfinished drafts stay on this device. Account photos sync privately; browser photos are uploaded only when you choose to save them to your account.</p>
     </div>`;
   const details = document.createElement('section');
   details.className = 'information-copy profile-details';
@@ -48,7 +49,15 @@ async function start() {
   const transfer = document.createElement('section'); transfer.className = 'guest-transfer'; recoveryContent.append(transfer);
   let disposeTransfer = mountGuestTransfer(transfer);
   let disposeDetails = () => {};
-  function loadDetails(request, account = false) { disposeDetails(); disposeDetails = mountProfileDetails(details,request,{account}); return disposeDetails.ready; }
+  function loadDetails(request, account = false) {
+    disposeDetails();
+    const disposeProfile=mountProfileDetails(details,request,{account});
+    // Keep timed history out of the shared photo module used by drawing pages.
+    const timed=document.createElement('section');timed.className='profile-timed-drawings';details.append(timed);
+    const disposeTimed=mountProfileTimed(timed,request);
+    disposeDetails=()=>{disposeTimed();disposeProfile();};
+    return disposeProfile.ready;
+  }
   const status = document.querySelector('#account-status');
   const signIn = document.querySelector('#account-sign-in');
   const signOut = document.querySelector('#account-sign-out');

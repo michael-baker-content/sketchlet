@@ -181,6 +181,11 @@
 #account-sign-in{display:flex;justify-content:center;min-width:0;width:100%}
 #account-sign-in>div{max-width:100%}
 .profile-editor,.profile-details .profile-drawings{min-width:0}
+.profile-timed-drawings{grid-column:1 / -1;min-width:0;margin-top:24px;padding-top:16px;border-top:2px groove #eee}
+.profile-timed-drawings>h2{margin-top:0}
+.profile-timed-drawings .timed-entry-removed{background:#eee8df}
+.profile-timed-drawings .timed-entry-removed p{margin:0}
+.profile-timed-status:empty{display:none}
 .profile-recovery{margin-block:20px;background:#dce6ed;border:2px outset #eef4f8}
 .profile-groups{margin-block:20px;background:#eeebf0;border:2px outset #f8f4fc}
 .groups-discovery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}

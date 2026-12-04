@@ -32,7 +32,9 @@ export async function handleTimed(req, res, pathname, { sql, storage, bucket, ow
       (SELECT hidden_reason FROM sketchlet_timed_moderation WHERE entry_id=sketchlet_timed_entries.id) AS hidden_reason`;
     json(res,200,{...present(row),created:row.id===id}); return;
   }
-  if (pathname === '/api/timed/gallery' && req.method === 'GET') {
+  if (['/api/timed/gallery','/api/timed/mine'].includes(pathname) && req.method === 'GET') {
+    const mine = pathname === '/api/timed/mine';
+    const pageSize = mine ? 5 : 24;
     const url = new URL(req.url,'https://sketchlet.invalid');
     const cursor = url.searchParams.get('before');
     if (cursor && !/^\d{4}-\d{2}-\d{2}\|[a-f0-9-]{36}$/i.test(cursor)) fail(400,'invalid gallery cursor');
@@ -41,11 +43,21 @@ export async function handleTimed(req, res, pathname, { sql, storage, bucket, ow
       if(!drawingIdPattern.test(id.toLowerCase()))fail(400,'invalid gallery cursor');
       try { timedPrompts(before); } catch { fail(400,'invalid gallery cursor'); }
     }
-    const rows = await sql`SELECT e.*,e.prompt_day::text AS day,p.display_name FROM sketchlet_public_timed_entries e
+    // Owner history includes removal notices, never unpublished games or hidden images.
+    // Ownership comes only from the shared verified-account/guest resolver.
+    const rows = mine ? await sql`SELECT e.*,e.prompt_day::text AS day,p.display_name,m.hidden_reason
+      FROM sketchlet_timed_entries e
+      LEFT JOIN sketchlet_profiles p ON p.owner_hash=e.owner_hash
+      LEFT JOIN sketchlet_timed_moderation m ON m.entry_id=e.id
+      WHERE e.owner_hash=${owner} AND e.published_at IS NOT NULL
+        AND (${before}::date IS NULL OR (e.prompt_day,e.id) < (${before}::date,${id}::uuid))
+      ORDER BY e.prompt_day DESC,e.id DESC LIMIT ${pageSize+1}`
+      : await sql`SELECT e.*,e.prompt_day::text AS day,p.display_name FROM sketchlet_public_timed_entries e
       LEFT JOIN sketchlet_profiles p ON p.owner_hash=e.owner_hash
       WHERE (${before}::date IS NULL OR (prompt_day,e.id) < (${before}::date,${id}::uuid))
       ORDER BY prompt_day DESC,id DESC LIMIT 25`;
-    json(res,200,{ entries:rows.slice(0,24).map(present), next:rows.length>24 ? `${rows[23].day}|${rows[23].id}` : null }); return;
+    const page = rows.slice(0,pageSize);
+    json(res,200,{ entries:page.map(present), next:rows.length>pageSize ? `${page.at(-1).day}|${page.at(-1).id}` : null }); return;
   }
   const match = pathname.match(/^\/api\/timed\/entries\/([a-f0-9-]{36})(?:\/(round|image)\/([0-2])|\/(publish|report))?$/i);
   if (!match || !drawingIdPattern.test(match[1].toLowerCase())) fail(404,'timed drawing not found');

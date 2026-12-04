@@ -1,14 +1,14 @@
 import { timedCardCaptions } from './timed-game.js';
 import { formatPromptDate } from './prompts.js';
 
-export function timedEntryHeader(entry,{showAuthor=true,promptHeading=false}={}) {
+export function timedEntryHeader(entry,{showAuthor=true,promptHeading=false,headingLevel=2}={}) {
   const header=document.createElement('div');header.className='timed-entry-heading';
   const meta=document.createElement('p');meta.className='timed-entry-meta';
   const date=document.createElement('time');date.dateTime=entry.date;date.textContent=formatPromptDate(entry.date).toLowerCase();
   meta.append(date);if(showAuthor)meta.append(document.createTextNode(` * by ${entry.displayName || 'anonymous'}`));
   const parts=timedCardCaptions(entry.prompts).map(part=>part.replace(/\.\.\.$/,''));
   const summary=parts.join(' ... ');
-  const prompt=document.createElement(promptHeading?'h2':'p');prompt.className='timed-entry-prompt';prompt.textContent=`"${summary.charAt(0).toUpperCase()+summary.slice(1)}"`;
+  const prompt=document.createElement(promptHeading?`h${headingLevel}`:'p');prompt.className='timed-entry-prompt';prompt.textContent=`"${summary.charAt(0).toUpperCase()+summary.slice(1)}"`;
   header.append(meta,prompt);return header;
 }
 

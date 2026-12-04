@@ -51,6 +51,7 @@ async function fixture(page, overrides = {}, { emptyDraft = false } = {}) {
       '/api/archive': [{ date: drawing.date, prompt: drawing.prompt, count: 1, image: drawing.image }],
       '/api/highlights': [],
       '/api/timed/gallery': {entries:[],next:null},
+      '/api/timed/mine': {entries:[],next:null},
       '/api/timed/today': {date:today.date,entries:[]},
       '/api/gallery': [drawing],
       ['/api/drawings/' + id]: drawing,
@@ -491,8 +492,15 @@ test('account preview verifies sign-in on the server and signs out without loadi
 });
 
 test('account connection retries verification and ignores a drawing review arriving after sign-out', async ({ page }) => {
-  let attempts = 0, finishReview;
+  let attempts = 0, finishReview, finishTimed;
   await fixture(page, {
+    '/api/timed/mine':async route=>{
+      if(!route.request().headers().authorization)return route.fulfill({json:{entries:[],next:null}});
+      expect(route.request().headers().authorization).toBe('Bearer fixture-token');
+      await new Promise(resolve=>{finishTimed=resolve;});
+      return route.fulfill({json:{entries:[{id,date:today.date,displayName:'private account artist',url:'/t/account-only',
+        prompts:['account frog','account frog dancing','account frog dancing in the rain'],images:[drawing.image,drawing.image,drawing.image]}],next:null}});
+    },
     '/api/account/config': route => route.fulfill({json:{enabled:true,publishableKey:'pk_test_fixture',frontendHost:'fixture.clerk.accounts.dev'}}),
     '/api/account/register': route => ++attempts === 1
       ? route.fulfill({status:503,json:{error:'could not connect your account'}})
@@ -525,11 +533,15 @@ test('account connection retries verification and ignores a drawing review arriv
   await expect(page.locator('#account-status')).toHaveAttribute('data-state','success');
   await expect(page.locator('#account-status')).toBeFocused();
   await expect.poll(() => typeof finishReview).toBe('function');
+  await expect.poll(() => typeof finishTimed).toBe('function');
   await page.getByRole('button',{name:'sign out',exact:true}).click();
   finishReview();
+  finishTimed();
   await expect(page.locator('#account-status')).toContainText('you’re signed out');
   await expect(page.locator('#guest-review')).toBeHidden();
   await expect(page.locator('#guest-review-list')).toBeEmpty();
+  await expect(page.locator('.profile-timed-status')).toContainText('no published timed drawings yet');
+  await expect(page.locator('.profile-timed-list')).toBeEmpty();
 });
 
 test('account preview handles missing Clerk setup without touching the gallery', async ({ page }) => {
@@ -540,6 +552,56 @@ test('account preview handles missing Clerk setup without touching the gallery',
   await expect(page.locator('#account-status')).toContainText('account sign-in is not available yet.');
   await expect(page.locator('#page-loader')).toBeHidden();
   expectNoEditor(requests);
+});
+
+test('profile timed drawings reuse trio cards, paginate and keep hidden work as notices',async({page})=>{
+  const trio={id,date:today.date,displayName:'tester',url:'/t/test-trio',mine:true,published:true,
+    prompts:['a frog','a frog dancing','a frog dancing in the rain'],images:[drawing.image,drawing.image,drawing.image]};
+  const hidden={...trio,id:'22222222-2222-4222-8222-222222222222',removed:true,reason:'removed as spam.'};
+  const older={...trio,id:'33333333-3333-4333-8333-333333333333',date:'2026-10-05'};
+  let calls=0;
+  const {requests,errors}=await fixture(page,{'/api/timed/mine':route=>{
+    calls++;
+    if(calls===1)return route.fulfill({json:{entries:[trio,hidden],next:today.date+'|'+hidden.id}});
+    expect(new URL(route.request().url()).searchParams.get('before')).toBe(today.date+'|'+hidden.id);
+    return route.fulfill({json:{entries:[trio,older],next:null}});
+  }});
+  await page.goto('/profile');
+  const section=page.getByRole('region',{name:'your timed drawings'});
+  await expect(section.locator('.timed-entry-card')).toHaveCount(2);
+  await expect(section.locator('h3')).toHaveCount(1);
+  const notice=section.locator('.timed-entry-removed');
+  await expect(notice).toHaveText('removed as spam.');
+  await expect(notice.locator('img,a,button')).toHaveCount(0);
+  await section.getByRole('button',{name:'expand',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'drawing by tester'});
+  await expect(dialog.locator('img')).toHaveCount(3);
+  await expect(dialog.getByRole('link',{name:'drawing link',exact:true})).toHaveAttribute('href',trio.url);
+  await page.keyboard.press('Escape');
+  await expect(section.getByRole('button',{name:'expand',exact:true})).toBeFocused();
+  await section.getByRole('button',{name:'older timed drawings',exact:true}).click();
+  await expect(section.locator('.timed-entry-card')).toHaveCount(3);
+  await expect(section.getByRole('button',{name:'older timed drawings',exact:true})).toBeHidden();
+  expectNoEditor(requests);expect(errors).toEqual([]);
+});
+
+test('profile timed drawings load independently and retry without losing untimed work',async({page})=>{
+  let release,calls=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await fixture(page,{'/api/timed/mine':async route=>{
+    if(++calls===1){await gate;return route.fulfill({status:503,json:{error:'timed history unavailable'}});}
+    return route.fulfill({json:{entries:[],next:null}});
+  }});
+  await page.goto('/profile');
+  await expect(page.locator('#page-loader')).toBeHidden();
+  await expect(page.locator('.profile-drawings')).toContainText(drawing.prompt);
+  const section=page.getByRole('region',{name:'your timed drawings'});
+  await expect(section.getByRole('status')).toHaveText('loading your timed drawings.');
+  release();
+  await expect(section.getByRole('status')).toHaveText('timed history unavailable');
+  await section.getByRole('button',{name:'retry timed drawings',exact:true}).click();
+  await expect(section.getByRole('status')).toContainText('no published timed drawings yet');
+  await expect(page.locator('.profile-drawings')).toContainText(drawing.prompt);
 });
 
 test('profile loader waits for both profile details and drawing history', async ({page}) => {

@@ -40,7 +40,8 @@ const toolSizes = new Map();
 const sizeKey = () => tool === 'eraser' ? 'eraser' : brushStyle;
 function restoreToolSize() { size = toolSizes.get(sizeKey()) ?? 14; }
 function sizeControl(focus = false) {
-  return `<span class="size-control"><input type="range" ${focus ? 'data-focus="size"' : 'id="brush-size"'} data-brush-size min="${BRUSH_SIZE_MIN}" max="${BRUSH_SIZE_MAX}" step="1" value="14" aria-label="brush size"><span class="size-preview" aria-hidden="true"><i></i></span></span>`;
+  const shapes = `<circle cx="50" cy="50" r="48"/><rect x="2" y="2" width="96" height="96"/><polygon points="${roughOutline}"/>`;
+  return `<span class="size-control"><span class="size-adjustment"><input type="range" ${focus ? 'data-focus="size"' : 'id="brush-size"'} data-brush-size min="${BRUSH_SIZE_MIN}" max="${BRUSH_SIZE_MAX}" step="1" value="14" aria-label="brush size"><span class="size-readout" aria-hidden="true">14 px</span></span><span class="size-preview" aria-hidden="true"><i><svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g class="preview-outline">${shapes}</g><g class="preview-ink">${shapes}</g></svg></i></span></span>`;
 }
 // Views subscribe after their controls are constructed. State changes call this
 // directly; markup and synthetic input events are never the source of truth.
@@ -609,15 +610,19 @@ function syncFocusTools() {
   const filling = tool === 'brush' && brushStyle === 'fill';
   focusSelect('size').disabled = focusSelect('shape').disabled = !ready || filling;
   $('#brush-shape').disabled = !ready || filling;
+  const diameter = size / CANVAS_SIZE * canvas.getBoundingClientRect().width;
   for (const slider of document.querySelectorAll('[data-brush-size]')) {
     slider.disabled = !ready || filling;
     slider.value = String(size);
     slider.setAttribute('aria-valuetext', `${size} of ${BRUSH_SIZE_MAX}`);
-    const preview = slider.nextElementSibling.querySelector('i');
-    const diameter = size / CANVAS_SIZE * canvas.getBoundingClientRect().width;
+    const control = slider.closest('.size-control');
+    control.querySelector('.size-readout').textContent = `${size} px`;
+    const preview = control.querySelector('.size-preview i');
     preview.style.width = preview.style.height = `${diameter}px`;
     preview.dataset.shape = brushShape;
-    preview.style.backgroundColor = tool === 'eraser' ? '#c52e42' : color;
+    preview.dataset.tool = tool;
+    preview.style.setProperty('--preview-ink',color);
+    control.querySelector('.size-preview').title = `${tool === 'eraser' ? 'eraser footprint' : colorEntry(color).name.toLowerCase()}, ${size} image pixels`;
   }
 }
 focusSelect('tool').onchange = event => selectTool(event.target.value);

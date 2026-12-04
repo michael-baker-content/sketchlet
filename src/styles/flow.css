@@ -323,13 +323,37 @@ main,.studio-body,.canvas-column,.toolbox,.tool-section,.daily-heading>*,.submis
 .drawing-surface canvas { cursor:none; }
 .drawing-focus .drawing-surface { flex:none; max-width:min(100%,420px); max-height:100%; }
 .size-control{display:flex;align-items:center;gap:6px;width:100%;min-width:0;height:44px;padding-inline:4px;box-sizing:border-box;background:#ded6e8;border:2px inset #eee}
-.size-control input[type="range"]{flex:1;width:0;min-width:0;height:40px;margin:0;accent-color:#75568d;cursor:pointer;touch-action:pan-y}
-.size-control input:focus-visible{outline:2px dotted #32124f;outline-offset:1px}
-.size-preview{display:grid;place-items:center;flex:0 0 40px;height:40px}
-.size-control .size-preview i{display:block;flex:none;margin:0;border-radius:50%;box-shadow:0 0 0 1px white}
-.size-preview i[data-shape="square"]{border-radius:0}
-.size-preview i[data-shape="rough"]{border-radius:0;clip-path:polygon(9% 22%,35% 0,78% 8%,100% 43%,86% 87%,42% 100%,0 68%)}
+/* Keep the full adjustment width: the readout uses the space above the rail. */
+.size-adjustment{position:relative;display:flex;align-items:center;flex:1;min-width:0;height:40px}
+.size-control input[type="range"]{appearance:none;-webkit-appearance:none;flex:1;width:100%;min-width:0;height:40px;box-sizing:border-box;padding:12px 0 0;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.size-control input[type="range"]::-webkit-slider-runnable-track{height:6px;box-sizing:border-box;background:#b8a8c7;border:1px solid;border-color:#867293 #f6effa #f6effa #867293;border-radius:0}
+.size-control input[type="range"]::-moz-range-track{height:4px;background:#b8a8c7;border:1px solid;border-color:#867293 #f6effa #f6effa #867293;border-radius:0}
+.size-control input[type="range"]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:22px;height:20px;margin-top:-8px;box-sizing:border-box;background:#fff3d2;border:2px outset #fff8e6;border-radius:2px;box-shadow:1px 1px #74657f}
+.size-control input[type="range"]::-moz-range-thumb{width:22px;height:20px;box-sizing:border-box;background:#fff3d2;border:2px outset #fff8e6;border-radius:2px;box-shadow:1px 1px #74657f}
+.size-control input[type="range"]:active::-webkit-slider-thumb{border-style:inset}
+.size-control input[type="range"]:active::-moz-range-thumb{border-style:inset}
+.size-control input:focus-visible{outline:2px dotted #32124f;outline-offset:-1px}
+.size-control input:disabled{cursor:default}
+.size-readout{position:absolute;top:0;right:1px;min-width:5ch;color:#493655;text-align:right;font:500 10px/12px var(--font-code,'IBM Plex Mono',monospace);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+/* A tiny test-paper tile makes every ink readable without altering its color. */
+.size-preview{position:relative;display:grid;place-items:center;flex:0 0 38px;height:36px;box-sizing:border-box;background:linear-gradient(90deg,#fff3d2 50%,#51465f 50%);border:1px solid;border-color:#867293 #fff8e6 #fff8e6 #867293;isolation:isolate;forced-color-adjust:none}
+.size-preview::before{content:"";position:absolute;top:1px;bottom:1px;left:50%;border-left:1px dashed #b8a8c7;transform:rotate(2deg);pointer-events:none}
+.size-control .size-preview i{position:relative;display:block;flex:none;margin:0;z-index:1}
+.size-preview svg{display:block;width:100%;height:100%;overflow:visible}
+.size-preview :is(circle,rect,polygon){display:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.size-preview i[data-shape="circle"] circle,.size-preview i[data-shape="square"] rect,.size-preview i[data-shape="rough"] polygon{display:inline}
+.size-preview .preview-outline{fill:none;stroke:#fff;stroke-width:3px}
+.size-preview .preview-ink{fill:var(--preview-ink,#343044);stroke:#271438;stroke-width:1px}
+.size-preview i[data-tool="eraser"] .preview-ink{fill:none;stroke-dasharray:3 2}
 .size-control:has(input:disabled){opacity:.5}
+@media(forced-colors:active){
+  .size-readout{color:CanvasText}
+  .size-control input:focus-visible{outline-color:Highlight}
+  .size-control input[type="range"]::-webkit-slider-runnable-track{background:Canvas;border-color:CanvasText}
+  .size-control input[type="range"]::-moz-range-track{background:Canvas;border-color:CanvasText}
+  .size-control input[type="range"]::-webkit-slider-thumb{background:ButtonFace;border-color:ButtonText;box-shadow:none}
+  .size-control input[type="range"]::-moz-range-thumb{background:ButtonFace;border-color:ButtonText;box-shadow:none}
+}
 /* Cursor appearance lives here; tool color applies to every shape and halo. */
 .eraser-cursor {
   --cursor-color:#343044;

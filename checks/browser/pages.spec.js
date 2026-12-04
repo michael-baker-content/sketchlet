@@ -1445,6 +1445,78 @@ test('tool choices and background history stay synchronized across desktop and f
   expect(errors).toEqual([]);
 });
 
+test('brush size preview preserves ink contrast, size readout and eraser footprint across layouts', async ({ page }) => {
+  const {errors}=await fixture(page);
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto('/untimed');
+  await expect(page.locator('#review-drawing')).toBeEnabled();
+  const desktop=page.locator('.desktop-ink-row .size-control');
+  const slider=desktop.getByRole('slider',{name:'brush size',exact:true});
+  await expect(desktop.locator('.size-readout')).toHaveText('14 px');
+  await slider.fill('23');await slider.focus();await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('24');
+  await expect(slider).toHaveAttribute('aria-valuetext','24 of 96');
+  await expect(desktop.locator('.size-readout')).toHaveText('24 px');
+  const summary=page.locator('#palette').locator('..').locator('summary');
+  for(const {color,rgb,shape,element} of [
+    {color:'#FFFFFF',rgb:'rgb(255, 255, 255)',shape:'circle',element:'circle'},
+    {color:'#FFF3D2',rgb:'rgb(255, 243, 210)',shape:'square',element:'rect'},
+    {color:'#B39ADB',rgb:'rgb(179, 154, 219)',shape:'rough',element:'polygon'},
+    {color:'#17151C',rgb:'rgb(23, 21, 28)',shape:'circle',element:'circle'},
+  ]) {
+    await summary.click();
+    await page.locator(`#palette [data-ink="${color}"]`).click();
+    await summary.press('Escape');
+    await page.locator('#brush-shape').selectOption(shape);
+    const preview=desktop.locator('.size-preview');
+    await expect(preview).toHaveAttribute('aria-hidden','true');
+    await expect(preview).toHaveCSS('background-image',/linear-gradient/);
+    await expect(preview.locator(`.preview-ink ${element}`)).toBeVisible();
+    await expect(preview.locator(`.preview-ink ${element}`)).toHaveCSS('fill',rgb);
+    await expect(preview.locator(`.preview-ink ${element}`)).toHaveCSS('stroke','rgb(39, 20, 56)');
+    await expect(preview.locator(`.preview-outline ${element}`)).toHaveCSS('stroke','rgb(255, 255, 255)');
+  }
+  await page.locator('#eraser').click();
+  await expect(desktop.locator('.size-preview i')).toHaveAttribute('data-tool','eraser');
+  await expect(desktop.locator('.preview-ink circle')).toHaveCSS('fill','none');
+  await expect(desktop.locator('.preview-ink circle')).toHaveCSS('stroke-dasharray','3px, 2px');
+  await expect(desktop.locator('.size-readout')).toHaveText('14 px');
+  await slider.fill('40');
+  await page.locator('#brush').click();
+  await expect(desktop.locator('.size-readout')).toHaveText('24 px');
+  await expect(desktop.locator('.size-preview i')).toHaveAttribute('data-tool','brush');
+  await page.locator('#brush-style').selectOption('fill');
+  await expect(slider).toBeDisabled();
+  await page.locator('#brush-style').selectOption('brush');
+  await page.setViewportSize({width:320,height:650});
+  for(const fullScreen of [false,true]) {
+    if(fullScreen)await page.locator('.focus-launch').click();
+    const container=page.locator(fullScreen?'.drawing-focus':'.mobile-sketch-tools');
+    const control=container.locator('.size-control');
+    const compactSlider=control.getByRole('slider',{name:'brush size',exact:true});
+    await container.locator('[data-color-menu="color"]').click();
+    await page.locator('.color-menu-option[data-color="#FFFFFF"]').click();
+    await container.locator('[data-focus="shape"]').selectOption('rough');
+    await compactSlider.fill('96');
+    await expect(control.locator('.size-readout')).toHaveText('96 px');
+    await expect(control.locator('.preview-ink polygon')).toHaveCSS('fill','rgb(255, 255, 255)');
+    const bounds=await control.boundingBox(),rail=await compactSlider.boundingBox();
+    const readout=await control.locator('.size-readout').boundingBox();
+    const tile=await control.locator('.size-preview').boundingBox();
+    expect(rail.width).toBeGreaterThan(bounds.width/2);
+    expect(readout.x+readout.width).toBeLessThanOrEqual(tile.x);
+    expect(bounds.x+bounds.width).toBeLessThanOrEqual(320);
+    await container.locator('[data-focus="tool"]').selectOption('eraser');
+    await expect(compactSlider).toHaveValue('40');
+    await expect(control.locator('.size-readout')).toHaveText('40 px');
+    await expect(control.locator('.preview-ink polygon')).toHaveCSS('fill','none');
+    await container.locator('[data-focus="tool"]').selectOption('brush');
+    await expect(control.locator('.size-readout')).toHaveText('96 px');
+    if(fullScreen)await page.locator('.focus-close').click();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('coalesced drawing measures canvas once per event after layout changes', async ({ page }) => {
   const { errors } = await fixture(page);
   await page.goto('/untimed');
